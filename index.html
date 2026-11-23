@@ -1,0 +1,1476 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>Mappa Quartieri Reggio Emilia — Guida Stanze per Mead Informatica (San Maurizio)</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet.js CSS via CDN -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            portal: {
+              petrol: '#14534a',
+              petrolDark: '#0f3f38',
+              emerald: '#059669',
+              sky: '#0284c7',
+              amber: '#d97706',
+              crimson: '#e11d48',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* =========================================================================
+       1. LAYOUT FULL-SCREEN 100vw x 100vh & GESTIONE POINTER-EVENTS
+       ========================================================================= */
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #e2e8f0;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Mappa Leaflet a tutto schermo fisso */
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      cursor: grab;
+    }
+    #map:active {
+      cursor: grabbing;
+    }
+
+    /* Tutti i layer HUD sovrapposti lasciano passare drag e scroll alla mappa */
+    .hud-passthrough {
+      pointer-events: none;
+    }
+    .hud-interactive {
+      pointer-events: auto;
+    }
+
+    /* Scrollbar discreta per il drawer laterale */
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* =========================================================================
+       2. ETICHETTE POLIGONI, TOOLTIP E MARKER SEDE DI LAVORO
+       ========================================================================= */
+    .zone-permanent-label {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1.5px solid #cbd5e1;
+      border-radius: 9999px;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
+      color: #0f172a;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 9px;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .zone-permanent-label::before {
+      display: none !important;
+    }
+    .zone-permanent-label.lbl-top1 {
+      border-color: #059669;
+      color: #065f46;
+    }
+    .zone-permanent-label.lbl-alt {
+      border-color: #16a34a;
+      color: #14532d;
+    }
+    .zone-permanent-label.lbl-compromise {
+      border-color: #0284c7;
+      color: #075985;
+    }
+    .zone-permanent-label.lbl-avoid {
+      border-color: #e11d48;
+      color: #9f1239;
+    }
+
+    .zone-hover-tooltip {
+      background: #0f172a;
+      border: none;
+      border-radius: 12px;
+      box-shadow: 0 12px 28px -5px rgba(15, 23, 42, 0.36);
+      color: #ffffff;
+      font-family: 'Inter', sans-serif;
+      padding: 8px 12px;
+    }
+    .zone-hover-tooltip::before {
+      border-top-color: #0f172a !important;
+    }
+
+    /* Marker animato Mead Informatica Srl */
+    @keyframes hqPulse {
+      0% { transform: scale(0.85); opacity: 0.85; }
+      70% { transform: scale(2.2); opacity: 0; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+    .mead-marker-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mead-marker-ring {
+      position: absolute;
+      width: 42px;
+      height: 42px;
+      border-radius: 9999px;
+      background-color: rgba(225, 29, 72, 0.42);
+      animation: hqPulse 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+      pointer-events: none;
+    }
+    .mead-marker-pin {
+      position: relative;
+      z-index: 2;
+      width: 36px;
+      height: 36px;
+      border-radius: 9999px;
+      background: linear-gradient(135deg, #14534a 0%, #0f3f38 100%);
+      border: 3px solid #ffffff;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+    }
+    .mead-marker-tag {
+      position: absolute;
+      top: 39px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #14534a;
+      color: #ffffff;
+      border: 1.5px solid #ffffff;
+      border-radius: 9999px;
+      padding: 2px 9px;
+      font-size: 10.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+    }
+
+    .leaflet-popup-content-wrapper {
+      border-radius: 16px !important;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.22) !important;
+    }
+    .leaflet-popup-content {
+      margin: 12px 14px !important;
+      font-family: 'Inter', sans-serif !important;
+    }
+    .leaflet-control-attribution {
+      font-size: 10px !important;
+      background: rgba(255, 255, 255, 0.85) !important;
+      border-top-left-radius: 8px;
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =========================================================================
+       LIVELLO 0: MAPPA INTERATTIVA FULL-SCREEN (100vw x 100vh)
+       ========================================================================= -->
+  <div id="map" aria-label="Mappa interattiva quartieri Reggio Emilia"></div>
+
+  <!-- =========================================================================
+       LIVELLO 1: BARRA SUPERIORE FLOTTANTE (TOGGLE DRAWER + TITOLO + SCARICA HTML)
+       ========================================================================= -->
+  <header class="fixed top-3 left-3 right-3 z-30 flex items-start justify-between gap-2 hud-passthrough">
+    <!-- Gruppo Sinistro: Pulsante Drawer + Titolo Compatto -->
+    <div class="flex flex-wrap items-center gap-2 max-w-[calc(100vw-68px)] sm:max-w-none">
+      <!-- Pulsante Apri/Chiudi Pannello Quartieri -->
+      <button
+        id="drawerToggleBtn"
+        type="button"
+        onclick="toggleDrawer()"
+        class="hud-interactive inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#14534a] hover:bg-[#0f3f38] text-white text-xs sm:text-sm font-extrabold shadow-lg border border-white/20 active:scale-[0.98] transition cursor-pointer"
+        aria-expanded="true"
+      >
+        <span id="drawerToggleIcon" class="text-sm leading-none">✕</span>
+        <span id="drawerToggleLabel">Nascondi pannello</span>
+      </button>
+
+      <!-- Pillola Titolo & Destinazione -->
+      <div class="hud-interactive hidden md:flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-lg">
+        <div class="w-7 h-7 rounded-xl bg-[#14534a]/10 text-[#14534a] flex items-center justify-center shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
+          </svg>
+        </div>
+        <div>
+          <div class="text-xs font-extrabold text-slate-900 leading-tight">
+            Stanze Reggio Emilia — Target: Mead Informatica Srl
+          </div>
+          <div class="text-[10.5px] font-medium text-slate-500">
+            Via Galileo Ferraris 2, San Maurizio • Assi SETA 02/08 &amp; Ciclabili
+          </div>
+        </div>
+      </div>
+
+      <!-- Pulsante Scarica HTML Offline -->
+      <button
+        type="button"
+        onclick="downloadStandaloneHTML()"
+        class="hud-interactive inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white/95 hover:bg-emerald-50 text-[#14534a] text-xs font-extrabold shadow-lg border border-slate-200/90 active:scale-[0.98] transition cursor-pointer"
+        title="Salva questa mappa interattiva come file .html sul tuo dispositivo per aprirla offline quando vuoi"
+      >
+        <span>💾</span>
+        <span>Scarica HTML</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       LIVELLO 2: CONTROLLI DI NAVIGAZIONE DEDICATI IN ALTO A DESTRA
+       ========================================================================= -->
+  <nav
+    aria-label="Controlli navigazione mappa"
+    class="fixed top-3 right-3 z-30 flex flex-col items-end gap-2 hud-passthrough"
+  >
+    <!-- Zoom In (+) e Zoom Out (-) grandi e comodi -->
+    <div class="hud-interactive flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-lg overflow-hidden">
+      <button
+        type="button"
+        onclick="zoomMapIn()"
+        class="w-11 h-11 flex items-center justify-center text-xl font-extrabold text-[#14534a] hover:bg-slate-100 active:bg-slate-200 transition cursor-pointer border-b border-slate-200/80"
+        title="Avvicina zoom (+)"
+        aria-label="Avvicina zoom"
+      >
+        +
+      </button>
+      <button
+        type="button"
+        onclick="zoomMapOut()"
+        class="w-11 h-11 flex items-center justify-center text-xl font-extrabold text-[#14534a] hover:bg-slate-100 active:bg-slate-200 transition cursor-pointer"
+        title="Allontana zoom (-)"
+        aria-label="Allontana zoom"
+      >
+        −
+      </button>
+    </div>
+
+    <!-- Pulsante 🎯 Mead Informatica -->
+    <button
+      type="button"
+      onclick="focusMeadHQ()"
+      class="hud-interactive inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#14534a] hover:bg-[#0f3f38] text-white text-xs font-extrabold shadow-lg border border-white/20 active:scale-[0.98] transition cursor-pointer"
+      title="Centra la mappa su Mead Informatica Srl (Via Galileo Ferraris 2)"
+    >
+      <span>🎯</span>
+      <span class="hidden sm:inline">Mead Informatica</span>
+      <span class="sm:hidden">Mead HQ</span>
+    </button>
+
+    <!-- Pulsante 🗺️ Vista Città -->
+    <button
+      type="button"
+      onclick="fitCityOverview()"
+      class="hud-interactive inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white/95 hover:bg-slate-50 text-slate-800 text-xs font-bold shadow-lg border border-slate-200/90 active:scale-[0.98] transition cursor-pointer"
+      title="Ripristina la panoramica completa di tutti i quartieri"
+    >
+      <span>🗺️</span>
+      <span class="hidden sm:inline">Vista Città</span>
+      <span class="sm:hidden">Città</span>
+    </button>
+
+    <!-- Toggle 🚌 Corridoio Bus/Bici -->
+    <button
+      id="toggleCorridorBtn"
+      type="button"
+      onclick="toggleCommuteCorridor()"
+      class="hud-interactive inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-sky-50/95 hover:bg-sky-100 text-[#0284c7] text-xs font-extrabold shadow-lg border border-sky-200 active:scale-[0.98] transition cursor-pointer"
+      title="Mostra o nascondi l'asse autobus SETA 02/08 e pista ciclabile"
+    >
+      <span>🚌</span>
+      <span class="hidden sm:inline" id="corridorBtnText">Corridoio Bus/Bici: ON</span>
+      <span class="sm:hidden" id="corridorBtnTextMobile">Bus/Bici</span>
+    </button>
+  </nav>
+
+  <!-- =========================================================================
+       LIVELLO 3: PANNELLO LATERALE SINISTRO COLLASSABILE (DRAWER / BOTTOM SHEET)
+       ========================================================================= -->
+  <aside
+    id="neighborhoodDrawer"
+    class="hud-interactive fixed z-20 left-0 right-0 bottom-0 md:left-3 md:right-auto md:top-[68px] md:bottom-3 w-full md:w-[360px] max-w-full md:max-w-[360px] h-[56vh] md:h-auto bg-white/96 backdrop-blur-md border-t md:border border-slate-200/90 rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col transition-transform duration-300 ease-out translate-y-0 md:translate-x-0"
+  >
+    <!-- Maniglia superiore su Mobile + Intestazione filtri -->
+    <div class="p-3.5 pb-2.5 border-b border-slate-200/80 shrink-0">
+      <div class="w-10 h-1 rounded-full bg-slate-300 mx-auto mb-2.5 md:hidden"></div>
+
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <div>
+          <h2 id="drawerHeading" class="text-sm font-extrabold text-slate-900">
+            Quartieri Reggio Emilia (7)
+          </h2>
+          <p class="text-[11px] text-slate-500">
+            Clicca una card per centrarla senza coprirla
+          </p>
+        </div>
+        <button
+          type="button"
+          onclick="toggleDrawer()"
+          class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+          title="Chiudi pannello per esplorare la mappa a schermo intero"
+        >
+          ✕ Chiudi
+        </button>
+      </div>
+
+      <!-- Barra di ricerca vie / zone -->
+      <div class="relative mb-2">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Cerca via o zona (es. Pasteur, Ospizio, Turri)..."
+          class="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#14534a] focus:bg-white transition"
+        />
+        <button
+          id="clearSearchBtn"
+          type="button"
+          onclick="clearSearch()"
+          class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold px-1 cursor-pointer"
+          aria-label="Cancella ricerca"
+        >
+          ✕
+        </button>
+      </div>
+
+      <!-- Pillole filtro rapido per categoria -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1.5">
+        <button
+          type="button"
+          data-filter="all"
+          onclick="setFilter('all')"
+          class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap bg-[#14534a] text-white cursor-pointer transition"
+        >
+          Tutti (7)
+        </button>
+        <button
+          type="button"
+          data-filter="recommended"
+          onclick="setFilter('recommended')"
+          class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 cursor-pointer transition"
+        >
+          Consigliati per Mead (4)
+        </button>
+        <button
+          type="button"
+          data-filter="compromise"
+          onclick="setFilter('compromise')"
+          class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 cursor-pointer transition"
+        >
+          Buon compromesso (2)
+        </button>
+        <button
+          type="button"
+          data-filter="avoid"
+          onclick="setFilter('avoid')"
+          class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100 cursor-pointer transition"
+        >
+          Da evitare (1)
+        </button>
+      </div>
+
+      <!-- Ordinamento -->
+      <div class="flex items-center justify-between gap-2 pt-1 text-[11px]">
+        <span class="font-semibold text-slate-500">Ordina per:</span>
+        <select
+          id="sortSelect"
+          onchange="renderCards()"
+          class="bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#14534a] cursor-pointer"
+        >
+          <option value="commute">Tempo per Mead (più vicini)</option>
+          <option value="price">Prezzo stanza (crescente)</option>
+          <option value="quality">Qualità della vita</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Lista scrollabile schede quartiere -->
+    <div id="cardsContainer" class="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
+      <!-- Popolato dinamicamente via JavaScript -->
+    </div>
+  </aside>
+
+  <!-- =========================================================================
+       LIVELLO 4: SCHEDA COMPATTA FLOTTANTE QUANDO SI CLICCA UN POLIGONO A DRAWER CHIUSO
+       ========================================================================= -->
+  <div
+    id="floatingPolygonCard"
+    class="hidden hud-interactive fixed bottom-16 left-3 right-3 md:left-3 md:right-auto md:w-[360px] z-25 bg-white/96 backdrop-blur-md border border-slate-200 rounded-2xl shadow-2xl p-3.5 transition-all"
+  >
+    <!-- Popolato al click su un poligono quando il drawer è chiuso -->
+  </div>
+
+  <!-- =========================================================================
+       LIVELLO 5: LEGENDA COMPATTA IN BASSO A PILLOLA ORIZZONTALE RICHIUDIBILE
+       ========================================================================= -->
+  <div class="fixed bottom-3 right-3 left-3 md:left-auto z-20 flex justify-center md:justify-end hud-passthrough">
+    <div class="hud-interactive inline-flex items-center gap-2 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-full shadow-lg px-3 py-1.5 max-w-full overflow-x-auto no-scrollbar">
+      <button
+        type="button"
+        onclick="toggleLegend()"
+        class="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-800 hover:text-[#14534a] whitespace-nowrap cursor-pointer pr-1"
+        title="Mostra o comprimi la legenda"
+      >
+        <span>Legenda</span>
+        <span id="legendChevron" class="text-[10px] text-slate-400">▾</span>
+      </button>
+
+      <div id="legendItems" class="flex items-center gap-2.5 text-[11px] font-semibold text-slate-700 whitespace-nowrap border-l border-slate-200 pl-2.5">
+        <button type="button" onclick="setFilter('recommended')" class="inline-flex items-center gap-1 hover:opacity-80 cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#059669] inline-block"></span>
+          <span>Consigliata #1</span>
+        </button>
+        <button type="button" onclick="setFilter('recommended')" class="inline-flex items-center gap-1 hover:opacity-80 cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#22c55e] inline-block"></span>
+          <span>Ottima alternativa</span>
+        </button>
+        <button type="button" onclick="setFilter('compromise')" class="inline-flex items-center gap-1 hover:opacity-80 cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#0284c7] inline-block"></span>
+          <span>Buon compromesso</span>
+        </button>
+        <button type="button" onclick="setFilter('avoid')" class="inline-flex items-center gap-1 hover:opacity-80 cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#e11d48] inline-block"></span>
+          <span>Da evitare</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast di notifica per copia filtri e salvataggio HTML -->
+  <div
+    id="toastBanner"
+    class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 -translate-y-2 transition-all duration-200 bg-[#0f3f38] text-white border border-white/20 text-xs font-bold px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2"
+  >
+    <span class="text-emerald-300">✓</span>
+    <span id="toastText">Operazione completata</span>
+  </div>
+
+  <!-- Leaflet.js Script via CDN -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    // =========================================================================
+    // 1. DATI SEDE DI LAVORO (MEAD INFORMATICA SRL) E PERCORSO BUS/BICI
+    // =========================================================================
+    const MEAD_HQ = {
+      name: 'Mead Informatica Srl',
+      address: 'Via Galileo Ferraris 2, San Maurizio — Reggio Emilia',
+      coords: [44.6852, 10.6739],
+      busDetail: 'Fermate SETA Linee 02 e 08 lungo Via Emilia all’Ospizio / Via Pasteur (450 m, 5 min a piedi)',
+      bikeDetail: 'Pista ciclabile continua e pianeggiante lungo Via Emilia all’Ospizio e Via Louis Pasteur'
+    };
+
+    // Polilinea asse Centro Storico Est -> Via Emilia all'Ospizio -> Via Pasteur -> Via Ferraris 2
+    const COMMUTE_PATH_COORDS = [
+      [44.6951, 10.6392], // Porta San Pietro (Centro Storico Est)
+      [44.6933, 10.6458], // Via Emilia all'Ospizio (altezza Mirabello)
+      [44.6914, 10.6538], // Via Emilia all'Ospizio (Ospizio)
+      [44.6896, 10.6618], // Ponte sul Torrente Rodano
+      [44.6882, 10.6682], // Via Louis Pasteur (San Maurizio)
+      [44.6871, 10.6734], // Incrocio Via Pasteur / Via Galileo Ferraris
+      [44.6852, 10.6739]  // Mead Informatica Srl (Via Galileo Ferraris 2)
+    ];
+
+    // =========================================================================
+    // 2. DATASET COMPLETO DEI 7 QUARTIERI DI REGGIO EMILIA
+    // =========================================================================
+    const NEIGHBORHOODS = [
+      {
+        id: 'ospizio',
+        name: 'Ospizio',
+        shortLabel: 'Ospizio • 7 min bici',
+        category: 'recommended',
+        tier: 'top1',
+        badge: 'Consigliata #1',
+        commuteSummary: '7 min bici / 5 min bus SETA 02-08',
+        bikeMinutes: 7,
+        priceRange: '€350–430/mese',
+        avgPrice: 390,
+        qualityScore: 8.7,
+        idealistaFilter: 'Ospizio',
+        immobiliareFilter: 'Ospizio, San Maurizio',
+        landmarks: ['Via Emilia all’Ospizio', 'Via Mozart', 'Torrente Rodano', 'Parco del Rodano'],
+        description: 'Scelta #1 per lavorare in Mead Informatica: pista ciclabile diretta di 7 minuti e bus SETA 02/08 ogni 10-15 minuti. Quartiere ben servito con supermercati, palestre e prezzi onesti.',
+        tip: 'Cerca tra Via Emilia all’Ospizio, Via Mozart e il Torrente Rodano; evita solo le prime traverse attaccate ai binari verso ovest.',
+        coordinates: [
+          [44.6952, 10.6462],
+          [44.6966, 10.6545],
+          [44.6950, 10.6612],
+          [44.6890, 10.6622],
+          [44.6879, 10.6542],
+          [44.6914, 10.6464]
+        ]
+      },
+      {
+        id: 'san-maurizio-pasteur',
+        name: 'San Maurizio - Via Pasteur',
+        shortLabel: 'San Maurizio • 3 min bici',
+        category: 'recommended',
+        tier: 'top1',
+        badge: 'Consigliata #1',
+        commuteSummary: '3 min bici / 8 min a piedi',
+        bikeMinutes: 3,
+        priceRange: '€330–410/mese',
+        avgPrice: 370,
+        qualityScore: 8.4,
+        idealistaFilter: 'San Maurizio',
+        immobiliareFilter: 'San Maurizio',
+        landmarks: ['Via Louis Pasteur', 'Via Galileo Ferraris', 'Parco del Rodano', 'San Maurizio'],
+        description: 'Zero pendolarismo: arrivi in ufficio in 8 minuti a piedi o 3 minuti in bici. Contesto residenziale tranquillo con parcheggio gratuito e bus SETA 02/08 verso il centro.',
+        tip: 'Preferisci le vie residenziali intorno a Via Louis Pasteur e al parco del Rodano rispetto alle strade artigianali a sud-est.',
+        coordinates: [
+          [44.6944, 10.6615],
+          [44.6936, 10.6746],
+          [44.6876, 10.6758],
+          [44.6866, 10.6708],
+          [44.6838, 10.6694],
+          [44.6879, 10.6624]
+        ]
+      },
+      {
+        id: 'mirabello',
+        name: 'Mirabello',
+        shortLabel: 'Mirabello • 9 min bici',
+        category: 'recommended',
+        tier: 'alt',
+        badge: 'Consigliata',
+        commuteSummary: '9 min bici / 10 min bus',
+        bikeMinutes: 9,
+        priceRange: '€370–450/mese',
+        avgPrice: 410,
+        qualityScore: 9.0,
+        idealistaFilter: 'Mirabello',
+        immobiliareFilter: 'Mirabello',
+        landmarks: ['Stadio Mirabello', 'Viale Olimpia', 'Porta San Pietro', 'Via Matteotti'],
+        description: 'Perfetto equilibrio tra tranquillità residenziale, vicinanza immediata al Centro Storico (2 min a piedi da Porta San Pietro) e tragitto rapido verso San Maurizio.',
+        tip: 'Ottime vie silenziose tra Viale Olimpia, Via Matteotti e il lato sud dello Stadio Mirabello.',
+        coordinates: [
+          [44.6982, 10.6392],
+          [44.6975, 10.6462],
+          [44.6948, 10.6486],
+          [44.6926, 10.6460],
+          [44.6948, 10.6394]
+        ]
+      },
+      {
+        id: 'centro-storico-est',
+        name: 'Centro Storico Est / Porta San Pietro',
+        shortLabel: 'Centro Est • 11-12 min bici',
+        category: 'recommended',
+        tier: 'alt',
+        badge: 'Consigliata',
+        commuteSummary: '11-12 min bici / 12 min bus diretto SETA 02-08',
+        bikeMinutes: 11.5,
+        priceRange: '€400–500/mese',
+        avgPrice: 450,
+        qualityScore: 9.6,
+        idealistaFilter: 'Centro Storico',
+        immobiliareFilter: 'Centro Storico',
+        landmarks: ['Porta San Pietro', 'Piazza Fontanesi', 'Via Emilia San Pietro', 'Via Roma'],
+        description: 'Massima vita sociale, locali in Piazza Fontanesi, biblioteche e servizi sotto casa. Uscendo da Porta San Pietro imbocchi subito la ciclabile e i bus SETA 02/08 per San Maurizio.',
+        tip: 'Scegli annunci vicino a Porta San Pietro, Piazza Fontanesi o Via Emilia San Pietro; evita l’angolo nord-est verso la stazione.',
+        coordinates: [
+          [44.7006, 10.6318],
+          [44.6994, 10.6385],
+          [44.6951, 10.6391],
+          [44.6915, 10.6335],
+          [44.6938, 10.6302],
+          [44.6974, 10.6308]
+        ]
+      },
+      {
+        id: 'rosta-nuova-pappagnocca',
+        name: 'Rosta Nuova - Pappagnocca',
+        shortLabel: 'Rosta Nuova • 13-15 min bici',
+        category: 'compromise',
+        tier: 'compromise',
+        badge: 'Buon compromesso',
+        commuteSummary: '13-15 min bici su ciclabili',
+        bikeMinutes: 14,
+        priceRange: '€350–430/mese',
+        avgPrice: 390,
+        qualityScore: 8.8,
+        idealistaFilter: 'Rosta Nuova - Pappagnocca',
+        immobiliareFilter: 'Rosta Nuova, Pappagnocca',
+        landmarks: ['Parco delle Caprette', 'Via Wybicki', 'Via Gattalupa', 'Via Amendola'],
+        description: 'Quartiere residenziale verde, silenzioso e sicuro, con appartamenti spaziosi e parcheggio facile. In bicicletta si taglia comodamente da Ospizio fino a San Maurizio.',
+        tip: 'Preferisci la fascia nord tra Via Wybicki e Parco delle Caprette per imboccare in 3 minuti la ciclabile di Via Emilia all’Ospizio.',
+        coordinates: [
+          [44.6926, 10.6396],
+          [44.6912, 10.6462],
+          [44.6879, 10.6542],
+          [44.6815, 10.6525],
+          [44.6795, 10.6365],
+          [44.6855, 10.6347],
+          [44.6912, 10.6339]
+        ]
+      },
+      {
+        id: 'san-pellegrino-ospedale',
+        name: 'San Pellegrino - Ospedale',
+        shortLabel: 'San Pellegrino • 17-19 min bici',
+        category: 'compromise',
+        tier: 'compromise',
+        badge: 'Buon compromesso',
+        commuteSummary: '17-19 min bici • quartiere signorile',
+        bikeMinutes: 18,
+        priceRange: '€380–470/mese',
+        avgPrice: 425,
+        qualityScore: 9.4,
+        idealistaFilter: 'San Pellegrino',
+        immobiliareFilter: 'San Pellegrino, Crocetta',
+        landmarks: ['Viale Umberto I', 'Ospedale Santa Maria Nuova', 'Parco del Crostolo', 'Crocetta'],
+        description: 'Quartiere signorile e molto verde lungo lo splendido viale alberato Umberto I. Sicurezza e qualità abitativa altissime, ma richiede 17-19 min in bici per raggiungere San Maurizio.',
+        tip: 'Ideale se cerchi massima tranquillità nel verde e ti sposti volentieri in bicicletta o in auto.',
+        coordinates: [
+          [44.6911, 10.6290],
+          [44.6911, 10.6336],
+          [44.6854, 10.6345],
+          [44.6785, 10.6355],
+          [44.6778, 10.6245],
+          [44.6855, 10.6258]
+        ]
+      },
+      {
+        id: 'stazione-via-turri',
+        name: 'Stazione Centrale - Via Turri - Bordo Sud Santa Croce',
+        shortLabel: 'Stazione / Via Turri • Evitare',
+        category: 'avoid',
+        tier: 'avoid',
+        badge: 'Da evitare',
+        commuteSummary: '11 min bici • sconsigliata per sicurezza',
+        bikeMinutes: 11,
+        priceRange: '€260–330/mese',
+        avgPrice: 295,
+        qualityScore: 4.0,
+        idealistaFilter: 'Stazione - Santa Croce',
+        immobiliareFilter: 'Stazione, Santa Croce',
+        landmarks: ['Via Giuseppe Turri', 'Piazzale Marconi', 'Bordo Sud Santa Croce', 'Via Eritrea'],
+        description: 'Degrado serale e notturno intorno a Piazzale Marconi, Via Turri e i sottopassi ferroviari nonostante i prezzi bassi. Evita annunci genericamente indicati come "zona stazione".',
+        tip: 'Chiedi sempre la via esatta prima di fissare una visita e scarta gli isolati immediatamente a ridosso della ferrovia.',
+        coordinates: [
+          [44.7042, 10.6285],
+          [44.7052, 10.6390],
+          [44.7030, 10.6515],
+          [44.6985, 10.6502],
+          [44.6968, 10.6442],
+          [44.6988, 10.6393],
+          [44.7024, 10.6352]
+        ]
+      }
+    ];
+
+    const TIER_STYLES = {
+      top1: {
+        stroke: '#059669',
+        fill: '#10b981',
+        badgeBg: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        dot: '#059669',
+        labelClass: 'lbl-top1'
+      },
+      alt: {
+        stroke: '#16a34a',
+        fill: '#22c55e',
+        badgeBg: 'bg-green-50 text-green-800 border-green-200',
+        dot: '#16a34a',
+        labelClass: 'lbl-alt'
+      },
+      compromise: {
+        stroke: '#0284c7',
+        fill: '#0ea5e9',
+        badgeBg: 'bg-sky-50 text-sky-800 border-sky-200',
+        dot: '#0284c7',
+        labelClass: 'lbl-compromise'
+      },
+      avoid: {
+        stroke: '#e11d48',
+        fill: '#f43f5e',
+        badgeBg: 'bg-rose-50 text-rose-800 border-rose-200',
+        dot: '#e11d48',
+        labelClass: 'lbl-avoid'
+      }
+    };
+
+    // =========================================================================
+    // 3. STATO APPLICAZIONE & INIZIALIZZAZIONE MAPPA LEAFLET FLUIDA
+    // =========================================================================
+    let isDrawerOpen = true;
+    let isLegendExpanded = true;
+    let isCorridorVisible = true;
+    let activeFilter = 'all';
+    let searchQuery = '';
+    let selectedZoneId = null;
+
+    const polygonMap = {};
+    const labelMap = {};
+
+    const map = L.map('map', {
+      center: [44.6908, 10.6515],
+      zoom: 13.5,
+      scrollWheelZoom: true,
+      zoomSnap: 0.5,
+      zoomDelta: 0.5,
+      wheelPxPerZoomLevel: 90,
+      zoomControl: false,
+      dragging: true,
+      touchZoom: true
+    });
+
+    // Tile CartoDB Voyager pulite con fallback automatico OSM
+    const voyagerTiles = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19
+      }
+    );
+    const osmFallbackTiles = L.tileLayer(
+      'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19
+      }
+    );
+    voyagerTiles.on('tileerror', () => {
+      if (!map.hasLayer(osmFallbackTiles)) osmFallbackTiles.addTo(map);
+    });
+    voyagerTiles.addTo(map);
+
+    // =========================================================================
+    // 4. PERCORSO BUS SETA 02/08 & CICLABILE + MARKER MEAD INFORMATICA SRL
+    // =========================================================================
+    const corridorHalo = L.polyline(COMMUTE_PATH_COORDS, {
+      color: '#ffffff',
+      weight: 8,
+      opacity: 0.85,
+      lineCap: 'round',
+      lineJoin: 'round',
+      interactive: false
+    }).addTo(map);
+
+    const corridorLine = L.polyline(COMMUTE_PATH_COORDS, {
+      color: '#0284c7',
+      weight: 4.5,
+      opacity: 0.95,
+      dashArray: '10, 8',
+      lineCap: 'round',
+      lineJoin: 'round'
+    }).addTo(map);
+
+    corridorLine.bindTooltip(
+      `
+      <div class="text-xs leading-snug">
+        <div class="font-extrabold text-sky-300 uppercase text-[10px]">Corridoio Casa–Lavoro</div>
+        <div class="font-bold">Centro Est → Via Emilia Ospizio → Via Pasteur → Via Ferraris</div>
+        <div class="text-[11px] text-slate-200 mt-0.5">Autobus SETA Linee 02 e 08 + Pista ciclabile</div>
+      </div>
+      `,
+      { sticky: true, direction: 'top', className: 'zone-hover-tooltip' }
+    );
+
+    const meadIcon = L.divIcon({
+      className: 'mead-custom-div-icon',
+      iconSize: [42, 60],
+      iconAnchor: [21, 21],
+      popupAnchor: [0, -20],
+      html: `
+        <div class="mead-marker-wrap">
+          <div class="mead-marker-ring"></div>
+          <div class="mead-marker-pin" title="Mead Informatica Srl">
+            <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+              <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+            </svg>
+          </div>
+          <div class="mead-marker-tag">🎯 Mead Informatica</div>
+        </div>
+      `
+    });
+
+    const meadMarker = L.marker(MEAD_HQ.coords, {
+      icon: meadIcon,
+      zIndexOffset: 1000
+    }).addTo(map);
+
+    meadMarker.bindPopup(`
+      <div class="min-w-[235px] max-w-[270px]">
+        <span class="inline-block px-2 py-0.5 rounded-full bg-[#14534a]/10 text-[#14534a] text-[10px] font-extrabold uppercase tracking-wider mb-1">
+          Sede di Lavoro
+        </span>
+        <h3 class="text-sm font-extrabold text-slate-900 leading-tight">${MEAD_HQ.name}</h3>
+        <p class="text-xs font-medium text-slate-600 mt-0.5 mb-2">${MEAD_HQ.address}</p>
+        <div class="space-y-1.5 text-[11.5px] border-t border-slate-100 pt-2">
+          <div class="flex items-start gap-2">
+            <span class="px-1.5 py-0.5 rounded bg-[#0284c7] text-white font-extrabold text-[10px] shrink-0">SETA</span>
+            <span class="text-slate-700 leading-snug">${MEAD_HQ.busDetail}</span>
+          </div>
+          <div class="flex items-start gap-2">
+            <span class="px-1.5 py-0.5 rounded bg-[#059669] text-white font-extrabold text-[10px] shrink-0">BICI</span>
+            <span class="text-slate-700 leading-snug">${MEAD_HQ.bikeDetail}</span>
+          </div>
+        </div>
+      </div>
+    `);
+
+    // =========================================================================
+    // 5. FUNZIONI DI CENTRAGGIO CON COMPENSAZIONE DEL PANNELLO APERTO
+    // =========================================================================
+    function getDynamicPadding() {
+      const isDesktop = window.innerWidth >= 768;
+      if (!isDrawerOpen) {
+        return {
+          paddingTopLeft: [40, 72],
+          paddingBottomRight: [64, 64]
+        };
+      }
+      if (isDesktop) {
+        // Compensa i 360px del drawer sinistro aperto
+        return {
+          paddingTopLeft: [395, 72],
+          paddingBottomRight: [64, 64]
+        };
+      }
+      // Compensa il bottom-sheet su mobile
+      return {
+        paddingTopLeft: [24, 68],
+        paddingBottomRight: [24, Math.round(window.innerHeight * 0.58)]
+      };
+    }
+
+    function flyToLatLngWithOffset(latlng, targetZoom) {
+      const zoom = targetZoom || map.getZoom();
+      const targetPoint = map.project(latlng, zoom);
+      const isDesktop = window.innerWidth >= 768;
+
+      if (isDrawerOpen) {
+        if (isDesktop) {
+          // Sposta il centro verso sinistra così il punto cade al centro dell'area libera a destra
+          targetPoint.x -= 185;
+        } else {
+          // Sposta il centro verso il basso così il punto cade nella metà superiore libera
+          targetPoint.y += Math.round(window.innerHeight * 0.24);
+        }
+      }
+
+      const adjustedLatLng = map.unproject(targetPoint, zoom);
+      map.flyTo(adjustedLatLng, zoom, { duration: 0.65 });
+    }
+
+    function zoomMapIn() {
+      map.zoomIn(0.5);
+    }
+
+    function zoomMapOut() {
+      map.zoomOut(0.5);
+    }
+
+    function focusMeadHQ() {
+      flyToLatLngWithOffset(L.latLng(MEAD_HQ.coords), 15);
+      setTimeout(() => meadMarker.openPopup(), 450);
+    }
+
+    function fitCityOverview() {
+      selectedZoneId = null;
+      refreshPolygons();
+      renderCards();
+      hideFloatingPolygonCard();
+
+      const allLayers = [...Object.values(polygonMap), meadMarker];
+      const group = L.featureGroup(allLayers);
+      const pad = getDynamicPadding();
+
+      map.flyToBounds(group.getBounds(), {
+        paddingTopLeft: pad.paddingTopLeft,
+        paddingBottomRight: pad.paddingBottomRight,
+        maxZoom: 14,
+        duration: 0.65
+      });
+    }
+
+    function toggleCommuteCorridor() {
+      isCorridorVisible = !isCorridorVisible;
+      const btnText = document.getElementById('corridorBtnText');
+      const btn = document.getElementById('toggleCorridorBtn');
+
+      if (isCorridorVisible) {
+        corridorHalo.addTo(map);
+        corridorLine.addTo(map);
+        btnText.textContent = 'Corridoio Bus/Bici: ON';
+        btn.classList.remove('opacity-60');
+      } else {
+        map.removeLayer(corridorHalo);
+        map.removeLayer(corridorLine);
+        btnText.textContent = 'Corridoio Bus/Bici: OFF';
+        btn.classList.add('opacity-60');
+      }
+    }
+
+    // =========================================================================
+    // 6. GESTIONE DRAWER LATERALE RICHIUDIBILE & LEGENDA COMPATTA
+    // =========================================================================
+    function toggleDrawer(forceState) {
+      isDrawerOpen = typeof forceState === 'boolean' ? forceState : !isDrawerOpen;
+      const drawer = document.getElementById('neighborhoodDrawer');
+      const iconEl = document.getElementById('drawerToggleIcon');
+      const labelEl = document.getElementById('drawerToggleLabel');
+      const toggleBtn = document.getElementById('drawerToggleBtn');
+      const visibleCount = getFilteredZones().length;
+
+      if (isDrawerOpen) {
+        drawer.classList.remove('translate-y-full', 'md:-translate-x-[400px]', 'pointer-events-none');
+        drawer.classList.add('translate-y-0', 'md:translate-x-0', 'hud-interactive');
+        iconEl.textContent = '✕';
+        labelEl.textContent = 'Nascondi pannello';
+        toggleBtn.setAttribute('aria-expanded', 'true');
+        hideFloatingPolygonCard();
+      } else {
+        drawer.classList.remove('translate-y-0', 'md:translate-x-0');
+        drawer.classList.add('translate-y-full', 'md:-translate-x-[400px]');
+        iconEl.textContent = '☰';
+        labelEl.textContent = `Quartieri (${visibleCount})`;
+        toggleBtn.setAttribute('aria-expanded', 'false');
+      }
+    }
+
+    function toggleLegend() {
+      isLegendExpanded = !isLegendExpanded;
+      const items = document.getElementById('legendItems');
+      const chev = document.getElementById('legendChevron');
+      if (isLegendExpanded) {
+        items.classList.remove('hidden');
+        items.classList.add('flex');
+        chev.textContent = '▾';
+      } else {
+        items.classList.add('hidden');
+        items.classList.remove('flex');
+        chev.textContent = '▸';
+      }
+    }
+
+    // =========================================================================
+    // 7. POLIGONI QUARTIERI & COMPORTAMENTO INTELLIGENTE AL CLICK
+    // =========================================================================
+    function initPolygons() {
+      NEIGHBORHOODS.forEach((zone) => {
+        const style = TIER_STYLES[zone.tier];
+
+        const polygon = L.polygon(zone.coordinates, {
+          color: style.stroke,
+          weight: 2.5,
+          opacity: 0.95,
+          fillColor: style.fill,
+          fillOpacity: 0.28,
+          lineJoin: 'round'
+        }).addTo(map);
+
+        polygon.bindTooltip(
+          `
+          <div class="min-w-[180px]">
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">${zone.badge}</div>
+            <div class="text-xs font-extrabold text-white mt-0.5">${zone.name}</div>
+            <div class="text-[11px] text-sky-300 font-semibold mt-0.5">${zone.commuteSummary}</div>
+            <div class="text-[11px] text-amber-300 font-semibold">${zone.priceRange}</div>
+          </div>
+          `,
+          { sticky: true, direction: 'top', offset: [0, -8], className: 'zone-hover-tooltip' }
+        );
+
+        polygon.on('mouseover', function () {
+          if (selectedZoneId !== zone.id) {
+            this.setStyle({ weight: 4, fillOpacity: 0.44 });
+          }
+          this.bringToFront();
+        });
+
+        polygon.on('mouseout', function () {
+          refreshPolygons();
+        });
+
+        // Click sul poligono: NON forza zoom aggressivi; evidenzia e mostra dettagli senza spostare la visuale!
+        polygon.on('click', function (e) {
+          L.DomEvent.stopPropagation(e);
+          handlePolygonClick(zone.id);
+        });
+
+        polygonMap[zone.id] = polygon;
+
+        const center = polygon.getBounds().getCenter();
+        const permLabel = L.tooltip({
+          permanent: true,
+          direction: 'center',
+          className: `zone-permanent-label ${style.labelClass}`,
+          interactive: false
+        })
+          .setContent(zone.shortLabel)
+          .setLatLng(center)
+          .addTo(map);
+
+        labelMap[zone.id] = permLabel;
+      });
+    }
+
+    function handlePolygonClick(zoneId) {
+      selectedZoneId = zoneId;
+      refreshPolygons();
+      renderCards(isDrawerOpen ? zoneId : null);
+
+      const zone = NEIGHBORHOODS.find((z) => z.id === zoneId);
+      if (!zone) return;
+
+      if (!isDrawerOpen) {
+        showFloatingPolygonCard(zone);
+      }
+    }
+
+    function handleCardClick(zoneId) {
+      selectedZoneId = zoneId;
+      refreshPolygons();
+      renderCards();
+
+      const poly = polygonMap[zoneId];
+      if (!poly) return;
+
+      const center = poly.getBounds().getCenter();
+      const targetZoom = Math.max(map.getZoom(), 14.5);
+      flyToLatLngWithOffset(center, targetZoom);
+    }
+
+    function showFloatingPolygonCard(zone) {
+      const box = document.getElementById('floatingPolygonCard');
+      const style = TIER_STYLES[zone.tier];
+
+      box.innerHTML = `
+        <div class="flex items-start justify-between gap-2 mb-1.5">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${style.badgeBg}">
+            <span class="w-2 h-2 rounded-full" style="background-color:${style.dot}"></span>
+            ${zone.badge}
+          </span>
+          <button
+            type="button"
+            onclick="hideFloatingPolygonCard()"
+            class="text-slate-400 hover:text-slate-700 text-xs font-bold px-1.5 py-0.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+            aria-label="Chiudi scheda rapida"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="flex items-baseline justify-between gap-2 mb-1">
+          <h3 class="text-sm font-extrabold text-slate-900 leading-snug">${zone.name}</h3>
+          <span class="text-xs font-extrabold text-[#14534a] shrink-0">${zone.priceRange}</span>
+        </div>
+        <p class="text-xs font-semibold text-[#0284c7] mb-1.5">${zone.commuteSummary}</p>
+        <p class="text-[11.5px] text-slate-600 leading-relaxed mb-2.5">${zone.description}</p>
+        <div class="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onclick="copyPortalFilters('${zone.id}')"
+            class="flex-1 px-3 py-1.5 rounded-xl bg-[#14534a] hover:bg-[#0f3f38] text-white text-[11px] font-bold transition cursor-pointer"
+          >
+            Copia filtro portali
+          </button>
+          <button
+            type="button"
+            onclick="toggleDrawer(true); renderCards('${zone.id}');"
+            class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold transition cursor-pointer"
+          >
+            Apri lista
+          </button>
+        </div>
+      `;
+      box.classList.remove('hidden');
+    }
+
+    function hideFloatingPolygonCard() {
+      document.getElementById('floatingPolygonCard').classList.add('hidden');
+    }
+
+    function refreshPolygons() {
+      const visibleIds = new Set(getFilteredZones().map((z) => z.id));
+
+      NEIGHBORHOODS.forEach((zone) => {
+        const poly = polygonMap[zone.id];
+        const lbl = labelMap[zone.id];
+        const style = TIER_STYLES[zone.tier];
+        const visible = visibleIds.has(zone.id);
+        const selected = selectedZoneId === zone.id;
+
+        if (!visible) {
+          poly.setStyle({ opacity: 0.12, fillOpacity: 0.04, weight: 1 });
+          if (map.hasLayer(lbl)) map.removeLayer(lbl);
+          return;
+        }
+
+        if (!map.hasLayer(lbl)) lbl.addTo(map);
+
+        if (selected) {
+          poly.setStyle({
+            color: '#14534a',
+            weight: 4.5,
+            opacity: 1,
+            fillColor: style.fill,
+            fillOpacity: 0.50
+          });
+          poly.bringToFront();
+        } else {
+          poly.setStyle({
+            color: style.stroke,
+            weight: 2.5,
+            opacity: 0.95,
+            fillColor: style.fill,
+            fillOpacity: 0.28
+          });
+        }
+      });
+    }
+
+    map.on('click', () => {
+      if (selectedZoneId) {
+        selectedZoneId = null;
+        refreshPolygons();
+        renderCards();
+      }
+      hideFloatingPolygonCard();
+    });
+
+    // =========================================================================
+    // 8. FILTRI, RICERCA, ORDINAMENTO & RENDERING CARD NEL DRAWER
+    // =========================================================================
+    function getFilteredZones() {
+      const sortMode = document.getElementById('sortSelect').value;
+      const q = searchQuery.trim().toLowerCase();
+
+      const list = NEIGHBORHOODS.filter((z) => {
+        if (activeFilter !== 'all' && z.category !== activeFilter) return false;
+        if (!q) return true;
+        const searchable = [
+          z.name,
+          z.badge,
+          z.idealistaFilter,
+          z.immobiliareFilter,
+          z.description,
+          z.tip,
+          ...z.landmarks
+        ].join(' ').toLowerCase();
+        return searchable.includes(q);
+      });
+
+      return list.sort((a, b) => {
+        if (sortMode === 'price') return a.avgPrice - b.avgPrice;
+        if (sortMode === 'quality') return b.qualityScore - a.qualityScore;
+        if (a.category === 'avoid' && b.category !== 'avoid') return 1;
+        if (b.category === 'avoid' && a.category !== 'avoid') return -1;
+        return a.bikeMinutes - b.bikeMinutes;
+      });
+    }
+
+    function setFilter(filterKey) {
+      activeFilter = filterKey;
+
+      document.querySelectorAll('.filter-pill').forEach((pill) => {
+        const key = pill.getAttribute('data-filter');
+        const active = key === filterKey;
+        if (key === 'all') {
+          pill.className = active
+            ? 'filter-pill px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap bg-[#14534a] text-white cursor-pointer transition'
+            : 'filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer transition';
+        } else if (key === 'recommended') {
+          pill.className = active
+            ? 'filter-pill px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap bg-emerald-600 text-white cursor-pointer transition'
+            : 'filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 cursor-pointer transition';
+        } else if (key === 'compromise') {
+          pill.className = active
+            ? 'filter-pill px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap bg-[#0284c7] text-white cursor-pointer transition'
+            : 'filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 cursor-pointer transition';
+        } else if (key === 'avoid') {
+          pill.className = active
+            ? 'filter-pill px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap bg-[#e11d48] text-white cursor-pointer transition'
+            : 'filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100 cursor-pointer transition';
+        }
+      });
+
+      const visible = getFilteredZones();
+      if (!isDrawerOpen) {
+        document.getElementById('drawerToggleLabel').textContent = `Quartieri (${visible.length})`;
+      }
+
+      refreshPolygons();
+      renderCards();
+    }
+
+    const searchInput = document.getElementById('searchInput');
+    const clearBtn = document.getElementById('clearSearchBtn');
+
+    searchInput.addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      clearBtn.classList.toggle('hidden', searchQuery.length === 0);
+      refreshPolygons();
+      renderCards();
+    });
+
+    function clearSearch() {
+      searchQuery = '';
+      searchInput.value = '';
+      clearBtn.classList.add('hidden');
+      refreshPolygons();
+      renderCards();
+    }
+
+    function renderCards(scrollToZoneId = null) {
+      const container = document.getElementById('cardsContainer');
+      const heading = document.getElementById('drawerHeading');
+      const zones = getFilteredZones();
+
+      heading.textContent = `Quartieri Reggio Emilia (${zones.length})`;
+
+      if (zones.length === 0) {
+        container.innerHTML = `
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 text-center">
+            <p class="text-xs font-extrabold text-slate-800 mb-1">Nessun quartiere trovato</p>
+            <p class="text-[11px] text-slate-500 mb-3">Prova a cercare un'altra via o ripristina i filtri.</p>
+            <button
+              type="button"
+              onclick="clearSearch(); setFilter('all');"
+              class="px-3.5 py-1.5 rounded-xl bg-[#14534a] text-white text-xs font-bold hover:bg-[#0f3f38] cursor-pointer"
+            >
+              Mostra tutti (7)
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = zones.map((zone) => {
+        const style = TIER_STYLES[zone.tier];
+        const isSelected = selectedZoneId === zone.id;
+        const borderClass = isSelected
+          ? 'border-[#14534a] ring-2 ring-[#14534a]/25 bg-emerald-50/20 shadow-md'
+          : 'border-slate-200 hover:border-slate-300 bg-white shadow-xs';
+
+        return `
+          <article
+            id="card-${zone.id}"
+            onclick="handleCardClick('${zone.id}')"
+            class="rounded-2xl border p-3.5 transition-all cursor-pointer ${borderClass}"
+          >
+            <!-- Badge categoria + Prezzo -->
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${style.badgeBg}">
+                <span class="w-2 h-2 rounded-full" style="background-color:${style.dot}"></span>
+                ${zone.badge}
+              </span>
+              <span class="text-xs font-extrabold text-slate-900">${zone.priceRange}</span>
+            </div>
+
+            <!-- Titolo Quartiere -->
+            <h3 class="text-sm font-extrabold text-slate-900 leading-snug mb-1">
+              ${zone.name}
+            </h3>
+
+            <!-- Tempo per Mead Informatica -->
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200/80 text-[11px] font-bold text-[#0284c7] mb-2">
+              <span>🚴‍♂️/🚌</span>
+              <span>${zone.commuteSummary}</span>
+            </div>
+
+            <!-- Descrizione & Consiglio -->
+            <p class="text-[11.5px] text-slate-600 leading-relaxed mb-2">
+              ${zone.description}
+            </p>
+            <div class="text-[11px] rounded-xl px-2.5 py-1.5 mb-2.5 ${zone.category === 'avoid' ? 'bg-rose-50 text-rose-900 border border-rose-200' : 'bg-amber-50/80 text-slate-800 border border-amber-200/70'}">
+              <strong>Dritta:</strong> ${zone.tip}
+            </div>
+
+            <!-- Filtri Portali Immobiliari (Idealista & Immobiliare.it) -->
+            <div class="bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 space-y-1.5">
+              <div class="flex items-center justify-between gap-2 text-[11px]">
+                <span class="text-slate-500 font-semibold">Idealista: <strong class="text-slate-800">"${zone.idealistaFilter}"</strong></span>
+                <button
+                  type="button"
+                  onclick="event.stopPropagation(); copyText('${zone.idealistaFilter.replace(/'/g, "\\'")}', 'Idealista')"
+                  class="px-2 py-0.5 rounded-md bg-white hover:bg-slate-100 border border-slate-300 text-[10px] font-bold text-slate-700 cursor-pointer shrink-0"
+                >
+                  Copia
+                </button>
+              </div>
+              <div class="flex items-center justify-between gap-2 text-[11px]">
+                <span class="text-slate-500 font-semibold">Immobiliare.it: <strong class="text-slate-800">"${zone.immobiliareFilter}"</strong></span>
+                <button
+                  type="button"
+                  onclick="event.stopPropagation(); copyText('${zone.immobiliareFilter.replace(/'/g, "\\'")}', 'Immobiliare.it')"
+                  class="px-2 py-0.5 rounded-md bg-white hover:bg-slate-100 border border-slate-300 text-[10px] font-bold text-slate-700 cursor-pointer shrink-0"
+                >
+                  Copia
+                </button>
+              </div>
+              <button
+                type="button"
+                onclick="event.stopPropagation(); copyPortalFilters('${zone.id}')"
+                class="w-full mt-1 py-1.5 rounded-lg bg-[#14534a] hover:bg-[#0f3f38] text-white text-[11px] font-bold transition cursor-pointer"
+              >
+                Copia filtro portali
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      if (scrollToZoneId) {
+        const targetCard = document.getElementById(`card-${scrollToZoneId}`);
+        if (targetCard) {
+          targetCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+    }
+
+    // =========================================================================
+    // 9. COPIA FILTRI PORTALI & DOWNLOAD STANDALONE .HTML OFFLINE
+    // =========================================================================
+    function copyText(value, portalLabel) {
+      const temp = document.createElement('textarea');
+      temp.value = value;
+      temp.style.position = 'fixed';
+      temp.style.opacity = '0';
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand('copy');
+        showToast(`Copiato filtro ${portalLabel}: "${value}"`);
+      } catch (err) {
+        showToast('Seleziona manualmente il nome del filtro');
+      }
+      document.body.removeChild(temp);
+    }
+
+    function copyPortalFilters(zoneId) {
+      const z = NEIGHBORHOODS.find((item) => item.id === zoneId);
+      if (!z) return;
+      const combined = `Idealista: ${z.idealistaFilter} | Immobiliare.it: ${z.immobiliareFilter}`;
+      copyText(combined, 'portali');
+    }
+
+    function downloadStandaloneHTML() {
+      try {
+        // Clona il documento pulendo il container #map dinamico di Leaflet per una riapertura offline perfetta
+        const clonedDoc = document.documentElement.cloneNode(true);
+        const clonedMap = clonedDoc.querySelector('#map');
+        if (clonedMap) {
+          clonedMap.innerHTML = '';
+          clonedMap.className = '';
+          clonedMap.removeAttribute('style');
+          clonedMap.removeAttribute('tabindex');
+        }
+        const clonedToast = clonedDoc.querySelector('#toastBanner');
+        if (clonedToast) {
+          clonedToast.classList.remove('opacity-100', 'translate-y-0');
+          clonedToast.classList.add('opacity-0', '-translate-y-2');
+        }
+
+        const htmlString = '<!DOCTYPE html>\n' + clonedDoc.outerHTML;
+        const blob = new Blob([htmlString], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'mappa-quartieri-reggio-emilia-mead.html';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        showToast('File "mappa-quartieri-reggio-emilia-mead.html" scaricato!');
+      } catch (err) {
+        showToast('Usa Ctrl+S / Cmd+S per salvare la pagina HTML');
+      }
+    }
+
+    let toastTimeout = null;
+    function showToast(message) {
+      const banner = document.getElementById('toastBanner');
+      const text = document.getElementById('toastText');
+      text.textContent = message;
+
+      banner.classList.remove('opacity-0', '-translate-y-2');
+      banner.classList.add('opacity-100', 'translate-y-0');
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.classList.remove('opacity-100', 'translate-y-0');
+        banner.classList.add('opacity-0', '-translate-y-2');
+      }, 2800);
+    }
+
+    // =========================================================================
+    // 10. AVVIO INIZIALE
+    // =========================================================================
+    initPolygons();
+    renderCards();
+    setTimeout(() => fitCityOverview(), 150);
+  </script>
+</body>
+</html>
