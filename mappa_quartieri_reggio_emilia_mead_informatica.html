@@ -346,6 +346,103 @@
       bottom: 0 !important;
       right: 0 !important;
     }
+
+    /* Modalità selezione punto su mappa (opzionale) */
+    body.map-pick-mode #map .maplibregl-canvas {
+      cursor: crosshair !important;
+    }
+
+    /* Marker indirizzo verificato (opzionale) */
+    .verified-pin-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+    }
+    .verified-pin-head {
+      width: 32px;
+      height: 32px;
+      border-radius: 9999px;
+      background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);
+      border: 3px solid #ffffff;
+      box-shadow: 0 6px 16px rgba(91, 33, 182, 0.42);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      font-size: 14px;
+    }
+    .verified-pin-tag {
+      margin-top: 3px;
+      background: #5b21b6;
+      color: #ffffff;
+      border: 1.5px solid #ffffff;
+      border-radius: 9999px;
+      padding: 1.5px 8px;
+      font-size: 10px;
+      font-weight: 800;
+      white-space: nowrap;
+      max-width: 170px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.25);
+    }
+
+    /* Marker stanze salvate (stile spillo prezzo Immobiliare.it) */
+    .saved-room-marker {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #0f172a;
+      color: #ffffff;
+      border: 2px solid #ffffff;
+      border-radius: 9999px;
+      padding: 3px 9px;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: 0 5px 14px rgba(15, 23, 42, 0.34);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    .saved-room-marker:hover {
+      transform: translateY(-2px) scale(1.08);
+      background: #14534a;
+    }
+    .saved-room-marker.is-favorite {
+      background: #d97706;
+    }
+    .saved-room-marker.is-discarded {
+      background: #64748b;
+      opacity: 0.72;
+    }
+
+    /* Marker servizi opzionali (Supermercati & Fermate SETA) */
+    .poi-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      border: 2px solid #ffffff;
+      font-size: 12px;
+      cursor: pointer;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.25);
+      transition: transform 0.14s ease;
+    }
+    .poi-badge:hover {
+      transform: scale(1.18);
+    }
+    .poi-badge-shop {
+      background: #ea580c;
+      color: #ffffff;
+    }
+    .poi-badge-bus {
+      background: #0284c7;
+      color: #ffffff;
+    }
   </style>
 </head>
 <body class="drawer-open">
@@ -481,115 +578,403 @@
       <span class="hidden sm:inline" id="ringsBtnText">Raggi da Mead: ON</span>
       <span class="sm:hidden" id="ringsBtnTextMobile">Raggi</span>
     </button>
+
+    <!-- Toggle opzionale 🛒 Servizi & ZTL (spento di default per mantenere la mappa pulita) -->
+    <button
+      id="toggleServicesBtn"
+      type="button"
+      onclick="toggleServicesLayer()"
+      class="hud-interactive inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white/95 hover:bg-amber-50 text-slate-700 text-xs font-bold shadow-lg border border-slate-200/90 active:scale-[0.98] transition cursor-pointer"
+      title="Mostra o nascondi supermercati, fermate SETA 02/08 e area ZTL del Centro Storico (opzionale)"
+    >
+      <span>🛒</span>
+      <span class="hidden sm:inline" id="servicesBtnText">Servizi &amp; ZTL: OFF</span>
+      <span class="sm:hidden" id="servicesBtnTextMobile">Servizi</span>
+    </button>
   </nav>
+
+  <!-- Banner discreto attivo solo quando l'utente sceglie di cliccare un punto sulla mappa -->
+  <div
+    id="mapPickBanner"
+    class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-40 hud-interactive bg-[#5b21b6] text-white border border-white/25 rounded-full shadow-2xl px-4 py-2 text-xs font-bold flex items-center gap-3"
+  >
+    <span id="mapPickBannerText">📍 Clicca un punto qualsiasi sulla mappa</span>
+    <button
+      type="button"
+      onclick="cancelMapPickMode()"
+      class="px-2.5 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-extrabold cursor-pointer transition"
+    >
+      Annulla
+    </button>
+  </div>
 
   <!-- =========================================================================
        LIVELLO 3: PANNELLO LATERALE SINISTRO COLLASSABILE (DRAWER / BOTTOM SHEET)
        ========================================================================= -->
   <aside
     id="neighborhoodDrawer"
-    class="hud-interactive fixed z-20 left-0 right-0 bottom-0 md:left-3 md:right-auto md:top-[68px] md:bottom-3 w-full md:w-[360px] max-w-full md:max-w-[360px] h-[56vh] md:h-auto bg-white border-t md:border border-slate-200 rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col transition-transform duration-300 ease-out translate-y-0 md:translate-x-0"
+    class="hud-interactive fixed z-20 left-0 right-0 bottom-0 md:left-3 md:right-auto md:top-[68px] md:bottom-3 w-full md:w-[368px] max-w-full md:max-w-[368px] h-[58vh] md:h-auto bg-white border-t md:border border-slate-200 rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col transition-transform duration-300 ease-out translate-y-0 md:translate-x-0"
   >
-    <!-- Maniglia superiore su Mobile + Intestazione filtri -->
-    <div class="p-3.5 pb-2.5 border-b border-slate-200/80 shrink-0">
-      <div class="w-10 h-1 rounded-full bg-slate-300 mx-auto mb-2.5 md:hidden"></div>
+    <!-- Maniglia superiore su Mobile + Intestazione + Tab opzionali -->
+    <div class="p-3 pb-2 border-b border-slate-200/80 shrink-0">
+      <div class="w-10 h-1 rounded-full bg-slate-300 mx-auto mb-2 md:hidden"></div>
 
-      <div class="flex items-center justify-between gap-2 mb-2.5">
+      <div class="flex items-center justify-between gap-2 mb-2">
         <div>
           <h2 id="drawerHeading" class="text-sm font-extrabold text-slate-900">
             Quartieri Reggio Emilia (7)
           </h2>
-          <p class="text-[11px] text-slate-500">
+          <p id="drawerSubtitle" class="text-[11px] text-slate-500">
             Clicca una card per centrarla senza coprirla
           </p>
         </div>
         <button
           type="button"
           onclick="toggleDrawer()"
-          class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+          class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer shrink-0"
           title="Chiudi pannello per esplorare la mappa a schermo intero"
         >
           ✕ Chiudi
         </button>
       </div>
 
-      <!-- Barra di ricerca vie / zone -->
-      <div class="relative mb-2">
-        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-        </svg>
-        <input
-          id="searchInput"
-          type="text"
-          placeholder="Cerca via o zona (es. Pasteur, Ospizio, Turri)..."
-          class="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#14534a] focus:bg-white transition"
-        />
+      <!-- Barra Tab Strumenti Opzionali (Quartieri attivo di default) -->
+      <div
+        role="tablist"
+        aria-label="Strumenti opzionali mappa"
+        class="grid grid-cols-4 gap-1 bg-slate-100 p-1 rounded-xl"
+      >
         <button
-          id="clearSearchBtn"
           type="button"
-          onclick="clearSearch()"
-          class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold px-1 cursor-pointer"
-          aria-label="Cancella ricerca"
+          role="tab"
+          data-tab="quartieri"
+          onclick="setDrawerTab('quartieri')"
+          class="drawer-tab-btn px-1.5 py-1.5 rounded-lg text-[10.5px] font-extrabold bg-white text-[#14534a] shadow-xs transition cursor-pointer text-center"
         >
-          ✕
+          🗺️ Quartieri
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-tab="verifica"
+          onclick="setDrawerTab('verifica')"
+          class="drawer-tab-btn px-1.5 py-1.5 rounded-lg text-[10.5px] font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer text-center"
+          title="Strumento opzionale: incolla una via di un annuncio per verificarne zona e distanza da Mead"
+        >
+          🔎 Verifica
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-tab="stanze"
+          onclick="setDrawerTab('stanze')"
+          class="drawer-tab-btn px-1.5 py-1.5 rounded-lg text-[10.5px] font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer text-center"
+          title="Strumento opzionale: salva e confronta sulla mappa le stanze trovate"
+        >
+          📌 Stanze<span id="savedRoomsTabBadge" class="hidden ml-0.5 text-[9.5px] px-1 py-0.2 rounded-full bg-amber-500 text-white">0</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-tab="guida"
+          onclick="setDrawerTab('guida')"
+          class="drawer-tab-btn px-1.5 py-1.5 rounded-lg text-[10.5px] font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer text-center"
+          title="Strumento opzionale: calcolatore budget mensile e checklist per visite e telefonate"
+        >
+          📋 Guida
         </button>
       </div>
 
-      <!-- Pillole filtro rapido per categoria -->
-      <div class="flex flex-wrap items-center gap-1.5 pb-1.5">
-        <button
-          type="button"
-          data-filter="all"
-          onclick="setFilter('all')"
-          class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap bg-[#14534a] text-white cursor-pointer transition"
-        >
-          Tutti (7)
-        </button>
-        <button
-          type="button"
-          data-filter="recommended"
-          onclick="setFilter('recommended')"
-          class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 cursor-pointer transition"
-        >
-          Consigliati per Mead (4)
-        </button>
-        <button
-          type="button"
-          data-filter="compromise"
-          onclick="setFilter('compromise')"
-          class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 cursor-pointer transition"
-        >
-          Buon compromesso (2)
-        </button>
-        <button
-          type="button"
-          data-filter="avoid"
-          onclick="setFilter('avoid')"
-          class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100 cursor-pointer transition"
-        >
-          Da evitare (1)
-        </button>
-      </div>
+      <!-- Controlli specifici del tab QUARTIERI -->
+      <div id="quartieriControls" class="mt-2.5">
+        <!-- Barra di ricerca vie / zone -->
+        <div class="relative mb-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Cerca via o zona (es. Pasteur, Ospizio, Turri)..."
+            class="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#14534a] focus:bg-white transition"
+          />
+          <button
+            id="clearSearchBtn"
+            type="button"
+            onclick="clearSearch()"
+            class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold px-1 cursor-pointer"
+            aria-label="Cancella ricerca"
+          >
+            ✕
+          </button>
+        </div>
 
-      <!-- Ordinamento -->
-      <div class="flex items-center justify-between gap-2 pt-1 text-[11px]">
-        <span class="font-semibold text-slate-500">Ordina per:</span>
-        <select
-          id="sortSelect"
-          onchange="renderCards()"
-          class="bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#14534a] cursor-pointer"
-        >
-          <option value="commute">Tempo in bici per Mead</option>
-          <option value="bus">Tempo in bus per Mead</option>
-          <option value="price">Prezzo stanza (crescente)</option>
-          <option value="quality">Qualità della vita</option>
-        </select>
+        <!-- Pillole filtro rapido per categoria -->
+        <div class="flex flex-wrap items-center gap-1.5 pb-1.5">
+          <button
+            type="button"
+            data-filter="all"
+            onclick="setFilter('all')"
+            class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap bg-[#14534a] text-white cursor-pointer transition"
+          >
+            Tutti (7)
+          </button>
+          <button
+            type="button"
+            data-filter="recommended"
+            onclick="setFilter('recommended')"
+            class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 cursor-pointer transition"
+          >
+            Consigliati per Mead (4)
+          </button>
+          <button
+            type="button"
+            data-filter="compromise"
+            onclick="setFilter('compromise')"
+            class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 cursor-pointer transition"
+          >
+            Buon compromesso (2)
+          </button>
+          <button
+            type="button"
+            data-filter="avoid"
+            onclick="setFilter('avoid')"
+            class="filter-pill px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100 cursor-pointer transition"
+          >
+            Da evitare (1)
+          </button>
+        </div>
+
+        <!-- Ordinamento -->
+        <div class="flex items-center justify-between gap-2 pt-1 text-[11px]">
+          <span class="font-semibold text-slate-500">Ordina per:</span>
+          <select
+            id="sortSelect"
+            onchange="renderCards()"
+            class="bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#14534a] cursor-pointer"
+          >
+            <option value="commute">Tempo in bici per Mead</option>
+            <option value="bus">Tempo in bus per Mead</option>
+            <option value="price">Prezzo stanza (crescente)</option>
+            <option value="quality">Qualità della vita</option>
+          </select>
+        </div>
       </div>
     </div>
 
-    <!-- Lista scrollabile schede quartiere -->
-    <div id="cardsContainer" class="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
-      <!-- Popolato dinamicamente via JavaScript -->
+    <!-- TAB 1: Lista scrollabile schede quartiere -->
+    <div id="tabPanel-quartieri" class="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
+      <div id="cardsContainer" class="space-y-3">
+        <!-- Popolato dinamicamente via JavaScript -->
+      </div>
+    </div>
+
+    <!-- TAB 2 (OPZIONALE): Verifica un indirizzo di un annuncio -->
+    <div id="tabPanel-verifica" class="hidden flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
+      <div class="bg-violet-50/80 border border-violet-200 rounded-2xl p-3">
+        <p class="text-[11.5px] text-slate-700 leading-relaxed mb-2.5">
+          <strong class="text-violet-900">Strumento opzionale:</strong> incolla la via di un annuncio trovato su Idealista, Immobiliare.it o Subito per vedere subito in quale zona cade e quanto dista da <strong>Mead Informatica</strong>.
+        </p>
+        <form onsubmit="event.preventDefault(); verifyAddressFromInput();" class="flex gap-1.5 mb-2">
+          <input
+            id="verifyAddressInput"
+            type="text"
+            placeholder="Es. Via Mozart 12 oppure Via Turri 30..."
+            class="flex-1 px-3 py-2 text-xs bg-white border border-violet-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-600"
+          />
+          <button
+            id="verifyAddressBtn"
+            type="submit"
+            class="px-3.5 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-extrabold transition cursor-pointer shrink-0"
+          >
+            Cerca
+          </button>
+        </form>
+        <div class="flex flex-wrap items-center gap-1.5 mb-2">
+          <span class="text-[10px] font-bold text-slate-500">Prova:</span>
+          <button type="button" onclick="quickVerifyAddress('Via Mozart 12, Reggio Emilia')" class="px-2 py-0.5 rounded-full bg-white hover:bg-violet-100 border border-violet-200 text-[10px] font-bold text-violet-800 cursor-pointer">Via Mozart 12</button>
+          <button type="button" onclick="quickVerifyAddress('Via Louis Pasteur 18, Reggio Emilia')" class="px-2 py-0.5 rounded-full bg-white hover:bg-violet-100 border border-violet-200 text-[10px] font-bold text-violet-800 cursor-pointer">Via Pasteur 18</button>
+          <button type="button" onclick="quickVerifyAddress('Via Giuseppe Turri 30, Reggio Emilia')" class="px-2 py-0.5 rounded-full bg-white hover:bg-violet-100 border border-violet-200 text-[10px] font-bold text-violet-800 cursor-pointer">Via Turri 30</button>
+        </div>
+        <button
+          type="button"
+          onclick="startMapPickMode('verify')"
+          class="w-full py-1.5 px-3 rounded-xl bg-white hover:bg-violet-100 border border-violet-300 text-violet-800 text-[11px] font-extrabold transition cursor-pointer"
+        >
+          📍 Oppure clicca un punto direttamente sulla mappa
+        </button>
+      </div>
+
+      <div id="verifyResultBox">
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-center">
+          <p class="text-xs font-bold text-slate-700 mb-1">Nessun indirizzo selezionato</p>
+          <p class="text-[11px] text-slate-500">Puoi usare questo strumento quando vuoi, oppure tornare ai quartieri in qualsiasi momento.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3 (OPZIONALE): Salva & Confronta stanze trovate -->
+    <div id="tabPanel-stanze" class="hidden flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
+      <!-- Banner condiviso visibile solo se si apre un link #stanze=... -->
+      <div id="sharedRoomsBanner" class="hidden bg-amber-50 border border-amber-300 rounded-2xl p-2.5 text-[11px] text-amber-950">
+        <div class="font-extrabold mb-1" id="sharedRoomsBannerText">Hai aperto una lista di stanze condivisa</div>
+        <div class="flex gap-1.5">
+          <button type="button" onclick="importSharedRoomsToLocal()" class="flex-1 py-1 px-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer">Salva sul dispositivo</button>
+          <button type="button" onclick="dismissSharedBanner()" class="py-1 px-2 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold cursor-pointer">OK</button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-2.5">
+        <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer select-none">
+          <input id="showSavedRoomPinsCheckbox" type="checkbox" checked onchange="toggleSavedRoomPinsVisibility()" class="rounded accent-[#14534a] cursor-pointer" />
+          <span>Mostra spilli su mappa</span>
+        </label>
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            onclick="toggleRoomForm()"
+            class="px-2.5 py-1 rounded-xl bg-[#14534a] hover:bg-[#0f3f38] text-white text-[11px] font-extrabold cursor-pointer transition"
+          >
+            ＋ Aggiungi
+          </button>
+          <button
+            type="button"
+            onclick="shareSavedRoomsLink()"
+            class="px-2.5 py-1 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer transition"
+            title="Crea un link con le tue stanze salvate da mandare su WhatsApp ai tuoi genitori"
+          >
+            🔗 Condividi
+          </button>
+        </div>
+      </div>
+
+      <!-- Form opzionale Aggiungi / Modifica stanza (chiuso di default) -->
+      <form id="savedRoomForm" onsubmit="event.preventDefault(); saveRoomFromForm();" class="hidden bg-emerald-50/60 border border-emerald-200 rounded-2xl p-3 space-y-2">
+        <div class="flex items-center justify-between">
+          <span id="roomFormTitle" class="text-xs font-extrabold text-[#14534a]">Nuova stanza da valutare</span>
+          <button type="button" onclick="toggleRoomForm(false)" class="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer">✕</button>
+        </div>
+        <input type="hidden" id="roomEditId" value="" />
+        <input type="hidden" id="roomLatInput" value="" />
+        <input type="hidden" id="roomLngInput" value="" />
+
+        <div>
+          <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Via o nome stanza *</label>
+          <div class="flex gap-1">
+            <input id="roomTitleInput" type="text" required placeholder="Es. Stanza Via Mozart 14" class="flex-1 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#14534a]" />
+            <button type="button" onclick="geocodeRoomFormAddress()" class="px-2 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-[10.5px] font-bold text-slate-700 cursor-pointer shrink-0" title="Trova posizione su mappa">🔎</button>
+            <button type="button" onclick="startMapPickMode('room')" class="px-2 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-[10.5px] font-bold text-slate-700 cursor-pointer shrink-0" title="Posiziona cliccando sulla mappa">📍</button>
+          </div>
+          <div id="roomCoordsStatus" class="text-[10px] text-slate-500 mt-0.5">Posizione su mappa opzionale (usa 🔎 o 📍 se vuoi lo spillo)</div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Affitto €/mese *</label>
+            <input id="roomRentInput" type="number" min="100" max="2000" step="5" required placeholder="390" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#14534a]" />
+          </div>
+          <div>
+            <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Spese/utenze € (opz.)</label>
+            <input id="roomExpensesInput" type="number" min="0" max="500" step="5" placeholder="0" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#14534a]" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Stato (opz.)</label>
+            <select id="roomStatusInput" class="w-full px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-semibold text-slate-800">
+              <option value="todo">Da chiamare</option>
+              <option value="visit">Visita fissata</option>
+              <option value="favorite">Preferita ⭐</option>
+              <option value="discarded">Scartata</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Link annuncio (opz.)</label>
+            <input id="roomUrlInput" type="url" placeholder="https://..." class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#14534a]" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Note (opz.)</label>
+          <input id="roomNotesInput" type="text" placeholder="Es. Posto bici coperto, 2 coinquilini, luminosa..." class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#14534a]" />
+        </div>
+
+        <button type="submit" class="w-full py-2 rounded-xl bg-[#14534a] hover:bg-[#0f3f38] text-white text-xs font-extrabold cursor-pointer transition">
+          Salva stanza
+        </button>
+      </form>
+
+      <div id="savedRoomsList" class="space-y-2.5">
+        <!-- Popolato dinamicamente via JavaScript -->
+      </div>
+    </div>
+
+    <!-- TAB 4 (OPZIONALE): Calcolatore Budget Reale & Checklist Visite -->
+    <div id="tabPanel-guida" class="hidden flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
+      <!-- Simulatore Budget Mensile -->
+      <section class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-extrabold text-slate-900">💶 Stima Budget Mensile Reale</h3>
+          <span class="text-[10px] font-bold text-slate-500">Opzionale</span>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-[11px] font-bold text-slate-700 mb-0.5">
+            <span>Affitto stanza</span>
+            <span id="budgetRentVal" class="text-[#14534a]">€390/mese</span>
+          </div>
+          <input id="budgetRentRange" type="range" min="250" max="650" step="10" value="390" oninput="updateBudgetCalc()" class="w-full accent-[#14534a] cursor-pointer" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-[11px] font-bold text-slate-700 mb-0.5">
+            <span>Condominio + utenze stimate</span>
+            <span id="budgetBillsVal" class="text-[#14534a]">€70/mese</span>
+          </div>
+          <input id="budgetBillsRange" type="range" min="0" max="200" step="5" value="70" oninput="updateBudgetCalc()" class="w-full accent-[#14534a] cursor-pointer" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-[11px] font-bold text-slate-700 mb-1">
+            <span>Trasporto casa–Mead</span>
+            <span id="budgetTransportVal" class="text-[#0284c7]">€31/mese</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1">
+            <button type="button" onclick="setBudgetTransport(0)" data-transport="0" class="budget-trans-btn py-1 px-1.5 rounded-lg bg-white border border-slate-200 text-[10.5px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">🚲 Bici (€0)</button>
+            <button type="button" onclick="setBudgetTransport(31)" data-transport="31" class="budget-trans-btn py-1 px-1.5 rounded-lg bg-[#0284c7] text-white text-[10.5px] font-extrabold cursor-pointer">🚌 Bus (€31)</button>
+            <button type="button" onclick="setBudgetTransport(70)" data-transport="70" class="budget-trans-btn py-1 px-1.5 rounded-lg bg-white border border-slate-200 text-[10.5px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">🚗 Auto (€70)</button>
+          </div>
+        </div>
+
+        <div class="bg-white border border-emerald-200 rounded-xl p-2.5 flex items-center justify-between">
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Totale stimato</div>
+            <div id="budgetTotalMonthly" class="text-base font-extrabold text-[#14534a]">€491 / mese</div>
+          </div>
+          <div class="text-right text-[10.5px] text-slate-600">
+            <div>Anno: <strong id="budgetTotalYearly" class="text-slate-900">€5.892</strong></div>
+            <div>Ingresso (~3 mesi): <strong id="budgetMoveIn" class="text-slate-900">€1.170</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Checklist Telefonata & Visita -->
+      <section class="bg-white border border-slate-200 rounded-2xl p-3 space-y-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-xs font-extrabold text-slate-900">✅ Checklist Chiamata &amp; Visita</h3>
+            <p class="text-[10.5px] text-slate-500">Spunta le cose verificate durante la ricerca</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span id="checklistProgressText" class="text-[10.5px] font-extrabold text-[#14534a] bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">0/10</span>
+            <button type="button" onclick="resetChecklist()" class="text-[10px] font-bold text-slate-500 hover:text-rose-600 cursor-pointer" title="Azzera spunte">Azzera</button>
+          </div>
+        </div>
+        <div id="checklistContainer" class="space-y-1.5">
+          <!-- Popolato dinamicamente via JavaScript -->
+        </div>
+      </section>
     </div>
   </aside>
 
@@ -604,9 +989,28 @@
   </div>
 
   <!-- =========================================================================
-       LIVELLO 5: SELETTORE STILE CARTINA (STILE IMMOBILIARE.IT) + LEGENDA COMPATTA
+       LIVELLO 5: FILTRI SERVIZI OPZIONALI + SELETTORE STILE CARTINA + LEGENDA
        ========================================================================= -->
   <div class="fixed bottom-6 right-3 left-3 md:left-auto z-20 flex flex-col items-center md:items-end gap-2 hud-passthrough">
+    <!-- Barra sub-filtri Servizi & ZTL (visibile SOLO quando l'utente attiva Servizi & ZTL) -->
+    <div
+      id="servicesSubBar"
+      class="hidden hud-interactive inline-flex flex-wrap items-center gap-2 bg-white border border-amber-200 rounded-2xl shadow-lg px-3 py-1.5 text-[11px] font-bold text-slate-700"
+    >
+      <label class="inline-flex items-center gap-1 cursor-pointer select-none">
+        <input id="svcShopsCheck" type="checkbox" checked onchange="refreshServicesVisibility()" class="accent-orange-600 cursor-pointer" />
+        <span>🛒 Supermercati</span>
+      </label>
+      <label class="inline-flex items-center gap-1 cursor-pointer select-none">
+        <input id="svcBusCheck" type="checkbox" checked onchange="refreshServicesVisibility()" class="accent-sky-600 cursor-pointer" />
+        <span>🚌 Fermate SETA</span>
+      </label>
+      <label class="inline-flex items-center gap-1 cursor-pointer select-none">
+        <input id="svcZtlCheck" type="checkbox" checked onchange="refreshServicesVisibility()" class="accent-amber-600 cursor-pointer" />
+        <span>🅿️ ZTL Centro</span>
+      </label>
+    </div>
+
     <!-- Selettore Stile Mappa: Mappa / Satellite / Ciclabili -->
     <div
       role="group"
@@ -724,6 +1128,48 @@
       { km: 1.0, label: '1 km • 🚴 ~4 min • 🚌 ~3 min', bearingDeg: 345 },
       { km: 2.5, label: '2,5 km • 🚴 ~10 min • 🚌 ~8 min', bearingDeg: 325 },
       { km: 4.0, label: '4 km • 🚴 ~15 min • 🚌 ~14 min', bearingDeg: 282 }
+    ];
+
+    // Perimetro ZTL Centro Storico (Esagono dei viali di circonvallazione — visibile solo se attivato)
+    const ZTL_CENTRO_COORDS = [
+      [44.7023, 10.6295],
+      [44.7016, 10.6358],
+      [44.6962, 10.6388],
+      [44.6914, 10.6335],
+      [44.6935, 10.6258],
+      [44.6987, 10.6238]
+    ];
+
+    // Fermate chiave SETA Linee 02 / 08 lungo la direttrice Casa–Mead Informatica (opzionale)
+    const SETA_KEY_STOPS = [
+      { name: 'Porta San Pietro', lines: 'SETA 02, 08', note: 'Ingresso Centro Storico Est • ~12 min a San Maurizio', coords: [44.6951, 10.6392] },
+      { name: 'Via Emilia all’Ospizio / Mirabello', lines: 'SETA 02, 08', note: 'Zona Mirabello / Coop Via Sani • ~10 min a San Maurizio', coords: [44.6933, 10.6458] },
+      { name: 'Ospizio Centro', lines: 'SETA 02, 08', note: 'Cuore quartiere Ospizio • ~6 min a San Maurizio', coords: [44.6914, 10.6538] },
+      { name: 'Ponte sul Rodano / San Maurizio', lines: 'SETA 02, 08', note: 'Confine Ospizio–San Maurizio • ~4 min a Via Ferraris', coords: [44.6896, 10.6618] },
+      { name: 'Via Louis Pasteur (San Maurizio)', lines: 'SETA 02, 08', note: 'Fermata residenziale San Maurizio • 6 min a piedi da Mead', coords: [44.6882, 10.6682] },
+      { name: 'Via Pasteur / Via Ferraris', lines: 'SETA 02, 08', note: 'Fermata più vicina a Mead Informatica (450 m, 5 min a piedi)', coords: [44.6871, 10.6734] }
+    ];
+
+    // Supermercati di riferimento (usati subito come fallback e arricchiti live da OpenStreetMap Overpass quando si attiva Servizi)
+    const FALLBACK_SUPERMARKETS = [
+      { name: 'Coop Superstore Reggio Est', address: 'Via Sani 6 (Mirabello / Ospizio)', coords: [44.6949, 10.6457] },
+      { name: 'Super Rossetto San Maurizio', address: 'Via Emilia all’Angelo (San Maurizio)', coords: [44.6845, 10.6805] },
+      { name: 'Coop Via Ariosto', address: 'Via Ludovico Ariosto 29 (Centro / Mirabello)', coords: [44.6956, 10.6335] },
+      { name: 'Esselunga Viale Timavo', address: 'Viale Timavo 35 (Centro Ovest)', coords: [44.6948, 10.6252] }
+    ];
+
+    // Checklist opzionale per telefonate e visite stanza
+    const CHECKLIST_ITEMS = [
+      { id: 'c1', group: 'Lavoro & Spostamenti', text: 'Posto bici al coperto / cortile interno chiuso (fondamentale per andare a Mead)' },
+      { id: 'c2', group: 'Lavoro & Spostamenti', text: 'Distanza reale a piedi dalla fermata SETA 02/08 verificata' },
+      { id: 'c3', group: 'Lavoro & Spostamenti', text: 'Via esatta confermata (evitare annunci generici "zona stazione")' },
+      { id: 'c4', group: 'Costi & Contratto', text: 'Contratto regolare registrato (transitorio / 4+4) e preavviso disdetta' },
+      { id: 'c5', group: 'Costi & Contratto', text: 'Chiarito cosa è incluso: condominio, luce, gas, acqua, TARI e Wi-Fi' },
+      { id: 'c6', group: 'Costi & Contratto', text: 'Importo caparra (solitamente 2–3 mensilità) e modalità restituzione' },
+      { id: 'c7', group: 'Casa & Comfort', text: 'Tipo di riscaldamento (autonomo/centralizzato) e stato degli infissi' },
+      { id: 'c8', group: 'Casa & Comfort', text: 'Connessione Wi-Fi / fibra stabile (utile per lavoro o smart working)' },
+      { id: 'c9', group: 'Casa & Comfort', text: 'Numero di coinquilini, bagni condivisi e pulizia parti comuni' },
+      { id: 'c10', group: 'Casa & Comfort', text: 'Luminosità, rumori stradali/ferrovia e supermercati raggiungibili a piedi' }
     ];
 
     // =========================================================================
@@ -1066,6 +1512,93 @@
       return [(pLng * 180) / Math.PI, (pLat * 180) / Math.PI];
     }
 
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function haversineKm(latLngA, latLngB) {
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(latLngB[0] - latLngA[0]);
+      const dLng = toRad(latLngB[1] - latLngA[1]);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(latLngA[0])) * Math.cos(toRad(latLngB[0])) * Math.sin(dLng / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function isPointInPolygon(lat, lng, polygonCoords) {
+      let inside = false;
+      for (let i = 0, j = polygonCoords.length - 1; i < polygonCoords.length; j = i++) {
+        const xi = polygonCoords[i][0];
+        const yi = polygonCoords[i][1];
+        const xj = polygonCoords[j][0];
+        const yj = polygonCoords[j][1];
+        const intersect = yi > lng !== yj > lng && lat < ((xj - xi) * (lng - yi)) / (yj - yi) + xi;
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function findZoneForLatLng(lat, lng) {
+      for (const z of NEIGHBORHOODS) {
+        if (isPointInPolygon(lat, lng, z.coordinates)) {
+          return { zone: z, exact: true, distanceToCenterKm: 0 };
+        }
+      }
+      let nearest = NEIGHBORHOODS[0];
+      let minDist = Infinity;
+      NEIGHBORHOODS.forEach((z) => {
+        const [cLng, cLat] = getPolygonCentroidLngLat(z.coordinates);
+        const d = haversineKm([lat, lng], [cLat, cLng]);
+        if (d < minDist) {
+          minDist = d;
+          nearest = z;
+        }
+      });
+      return { zone: nearest, exact: false, distanceToCenterKm: minDist };
+    }
+
+    function estimateCommuteToMead(lat, lng, matchedZone) {
+      const airKm = haversineKm([lat, lng], MEAD_HQ.coords);
+      const roadKm = Math.max(0.2, airKm * 1.24);
+      const bikeMin = Math.max(2, Math.round((roadKm / 15.5) * 60));
+      const walkMin = Math.max(3, Math.round((roadKm / 4.8) * 60));
+
+      let busText;
+      if (matchedZone && matchedZone.exact) {
+        busText = matchedZone.zone.busLabel;
+      } else if (roadKm <= 1.2) {
+        busText = '~4-5 min bus SETA 02/08 (o a piedi)';
+      } else if (roadKm <= 3.8) {
+        const est = Math.max(6, Math.round(roadKm * 3.5 + 3));
+        busText = `~${est}-${est + 4} min bus SETA`;
+      } else {
+        const est = Math.round(roadKm * 4.2 + 6);
+        busText = `~${est}-${est + 6} min bus (possibile cambio)`;
+      }
+      return { airKm, roadKm, bikeMin, walkMin, busText };
+    }
+
+    function getPortalLinksForZone(zone) {
+      const [cLng, cLat] = getPolygonCentroidLngLat(zone.coordinates);
+      const idealistaUrl =
+        zone.id === 'centro-storico-est'
+          ? 'https://www.idealista.it/affitto-stanze/reggio-emilia/centro/'
+          : 'https://www.idealista.it/affitto-stanze/reggio-emilia/';
+      return {
+        immobiliare: 'https://www.immobiliare.it/affitto-stanze/reggio-emilia/',
+        idealista: idealistaUrl,
+        subito: 'https://www.subito.it/annunci-emilia-romagna/affitto/camere-posti-letto/reggio-emilia/',
+        gmapsBike: `https://www.google.com/maps/dir/?api=1&origin=${cLat.toFixed(5)},${cLng.toFixed(5)}&destination=${MEAD_HQ.coords[0]},${MEAD_HQ.coords[1]}&travelmode=bicycling`,
+        gmapsBus: `https://www.google.com/maps/dir/?api=1&origin=${cLat.toFixed(5)},${cLng.toFixed(5)}&destination=${MEAD_HQ.coords[0]},${MEAD_HQ.coords[1]}&travelmode=transit`
+      };
+    }
+
     // =========================================================================
     // 4. STATO APPLICAZIONE & INIZIALIZZAZIONE MAPPA VETTORIALE MAPLIBRE GL
     // =========================================================================
@@ -1073,16 +1606,32 @@
     let isLegendExpanded = true;
     let isCorridorVisible = true;
     let isRingsVisible = true;
+    let isServicesVisible = false; // Spento di default per mantenere la mappa pulita
+    let activeDrawerTab = 'quartieri';
     let currentBasemap = 'street';
     let activeFilter = 'all';
     let searchQuery = '';
     let selectedZoneId = null;
     let hoveredZoneId = null;
     let isMapReady = false;
+    let mapPickMode = null; // null | 'verify' | 'room'
 
     const pillMarkerMap = {};
     const ringLabelMarkers = [];
     let baseSymbolLayerIds = [];
+
+    // Stato strumenti opzionali
+    let verifiedMarker = null;
+    let lastVerifiedResult = null;
+    let savedRooms = [];
+    let sharedRoomsPending = null;
+    let savedRoomMarkers = [];
+    let showSavedRoomPins = true;
+    let serviceShopMarkers = [];
+    let serviceBusMarkers = [];
+    let overpassSupermarketsLoaded = false;
+    let budgetTransportCost = 31;
+    let checklistState = {};
 
     const map = new maplibregl.Map({
       container: 'map',
@@ -1492,6 +2041,65 @@
         }
       });
 
+      // 4b. Layer opzionale ZTL Centro Storico (spento di default)
+      map.addSource('ztl-zone', {
+        type: 'geojson',
+        data: {
+          type: 'Feature',
+          properties: { name: 'ZTL Centro Storico' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [toClosedGeoJsonRing(ZTL_CENTRO_COORDS)]
+          }
+        }
+      });
+
+      map.addLayer(
+        {
+          id: 'ztl-fill',
+          type: 'fill',
+          source: 'ztl-zone',
+          layout: { visibility: 'none' },
+          paint: {
+            'fill-color': '#f59e0b',
+            'fill-opacity': 0.14
+          }
+        },
+        beforeSymbolId
+      );
+
+      map.addLayer({
+        id: 'ztl-outline',
+        type: 'line',
+        source: 'ztl-zone',
+        layout: { visibility: 'none' },
+        paint: {
+          'line-color': '#d97706',
+          'line-width': 2.2,
+          'line-dasharray': [4, 3],
+          'line-opacity': 0.9
+        }
+      });
+
+      // 4c. Linea opzionale di collegamento tra indirizzo verificato e Mead Informatica
+      map.addSource('verify-line-src', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] }
+      });
+
+      map.addLayer({
+        id: 'verify-line',
+        type: 'line',
+        source: 'verify-line-src',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#7c3aed',
+          'line-width': 3,
+          'line-dasharray': [2, 2],
+          'line-opacity': 0.9
+        }
+      });
+
       // 5. Pillole interattive stile Immobiliare.it su ogni quartiere
       initZonePills();
 
@@ -1500,6 +2108,9 @@
 
       // 7. Interazioni hover & click sui poligoni e sul corridoio
       bindMapInteractions();
+
+      // 8. Marker opzionali stanze salvate (se già presenti in localStorage o URL condiviso)
+      refreshSavedRoomMarkers();
 
       // Panoramica iniziale pulita compensando il drawer
       setTimeout(() => fitCityOverview(false), 120);
@@ -1617,13 +2228,36 @@
       });
 
       map.on('click', 'zones-fill', (e) => {
+        if (mapPickMode) return;
         if (!e.features || !e.features.length) return;
         const zoneId = e.features[0].properties.id;
         handlePolygonClick(zoneId);
       });
 
+      // Tooltip opzionale sull'area ZTL Centro Storico (attivo solo quando il layer è acceso)
+      map.on('mousemove', 'ztl-fill', (e) => {
+        if (mapPickMode || !isServicesVisible) return;
+        const zoneHits = map.queryRenderedFeatures(e.point, { layers: ['zones-fill'] });
+        if (zoneHits.length > 0) return;
+        hoverPopup
+          .setLngLat(e.lngLat)
+          .setHTML(`
+            <div class="text-xs leading-snug max-w-[230px]">
+              <div class="font-extrabold text-amber-300 uppercase text-[10px]">🅿️ ZTL Centro Storico</div>
+              <div class="font-bold">Accesso auto limitato &amp; strisce blu</div>
+              <div class="text-[11px] text-slate-200 mt-0.5">Ottimo se ti sposti in bici o bus SETA 02/08; se hai l’auto preferisci San Maurizio, Ospizio o Rosta Nuova.</div>
+            </div>
+          `)
+          .addTo(map);
+      });
+
+      map.on('mouseleave', 'ztl-fill', () => {
+        hoverPopup.remove();
+      });
+
       // Tooltip sul corridoio bus/bici
       map.on('mousemove', 'corridor-line', (e) => {
+        if (mapPickMode) return;
         map.getCanvas().style.cursor = 'pointer';
         hoverPopup
           .setLngLat(e.lngLat)
@@ -1638,12 +2272,16 @@
       });
 
       map.on('mouseleave', 'corridor-line', () => {
-        map.getCanvas().style.cursor = '';
+        if (!mapPickMode) map.getCanvas().style.cursor = '';
         hoverPopup.remove();
       });
 
-      // Click fuori dai poligoni: deseleziona
+      // Click generico sulla mappa: gestisce eventuale modalità "Scegli punto su mappa" oppure deseleziona
       map.on('click', (e) => {
+        if (mapPickMode) {
+          handleMapPickClick(e.lngLat.lat, e.lngLat.lng);
+          return;
+        }
         const hits = map.queryRenderedFeatures(e.point, { layers: ['zones-fill'] });
         if (hits.length === 0) {
           if (selectedZoneId) {
@@ -1845,12 +2483,12 @@
     function handlePolygonClick(zoneId) {
       selectedZoneId = zoneId;
       refreshPolygons();
-      renderCards(isDrawerOpen ? zoneId : null);
+      renderCards(isDrawerOpen && activeDrawerTab === 'quartieri' ? zoneId : null);
 
       const zone = NEIGHBORHOODS.find((z) => z.id === zoneId);
       if (!zone) return;
 
-      if (!isDrawerOpen) {
+      if (!isDrawerOpen || activeDrawerTab !== 'quartieri') {
         showFloatingPolygonCard(zone);
       }
     }
@@ -1876,6 +2514,7 @@
     function showFloatingPolygonCard(zone) {
       const box = document.getElementById('floatingPolygonCard');
       const style = TIER_STYLES[zone.tier];
+      const links = getPortalLinksForZone(zone);
 
       box.innerHTML = `
         <div class="flex items-start justify-between gap-2 mb-1.5">
@@ -1906,7 +2545,12 @@
             <span>${zone.busLabel}</span>
           </span>
         </div>
-        <p class="text-[11.5px] text-slate-600 leading-relaxed mb-2.5">${zone.description}</p>
+        <p class="text-[11.5px] text-slate-600 leading-relaxed mb-2">${zone.description}</p>
+        <div class="flex flex-wrap gap-1.5 mb-2">
+          <a href="${links.immobiliare}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10.5px] font-bold transition">Immobiliare.it ↗</a>
+          <a href="${links.idealista}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10.5px] font-bold transition">Idealista ↗</a>
+          <a href="${links.gmapsBus}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0284c7] border border-sky-200 text-[10.5px] font-bold transition">🚌 Percorso Maps ↗</a>
+        </div>
         <div class="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -1917,7 +2561,7 @@
           </button>
           <button
             type="button"
-            onclick="toggleDrawer(true); renderCards('${zone.id}');"
+            onclick="setDrawerTab('quartieri'); toggleDrawer(true); renderCards('${zone.id}');"
             class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold transition cursor-pointer"
           >
             Apri lista
@@ -2042,7 +2686,9 @@
       const heading = document.getElementById('drawerHeading');
       const zones = getFilteredZones();
 
-      heading.textContent = `Quartieri Reggio Emilia (${zones.length})`;
+      if (activeDrawerTab === 'quartieri') {
+        heading.textContent = `Quartieri Reggio Emilia (${zones.length})`;
+      }
 
       if (zones.length === 0) {
         container.innerHTML = `
@@ -2063,6 +2709,7 @@
 
       container.innerHTML = zones.map((zone) => {
         const style = TIER_STYLES[zone.tier];
+        const links = getPortalLinksForZone(zone);
         const isSelected = selectedZoneId === zone.id;
         const borderClass = isSelected
           ? 'border-[#14534a] ring-2 ring-[#14534a]/25 bg-emerald-50/20 shadow-md'
@@ -2108,7 +2755,7 @@
               <strong>Dritta:</strong> ${zone.tip}
             </div>
 
-            <!-- Filtri Portali Immobiliari (Idealista & Immobiliare.it) -->
+            <!-- Filtri Portali Immobiliari + Link Diretti Opzionali -->
             <div class="bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 space-y-1.5">
               <div class="flex items-center justify-between gap-2 text-[11px]">
                 <span class="text-slate-500 font-semibold">Idealista: <strong class="text-slate-800">"${zone.idealistaFilter}"</strong></span>
@@ -2137,6 +2784,15 @@
               >
                 Copia filtro portali
               </button>
+
+              <!-- Link diretti opzionali agli annunci e a Google Maps verso Mead -->
+              <div class="pt-1.5 border-t border-slate-200/80 flex flex-wrap gap-1" onclick="event.stopPropagation()">
+                <a href="${links.immobiliare}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-[10px] font-bold text-slate-700 hover:text-[#14534a] transition">Immobiliare ↗</a>
+                <a href="${links.idealista}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-[10px] font-bold text-slate-700 hover:text-[#14534a] transition">Idealista ↗</a>
+                <a href="${links.subito}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-[10px] font-bold text-slate-700 hover:text-[#14534a] transition">Subito ↗</a>
+                <a href="${links.gmapsBike}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10px] font-bold text-emerald-800 transition" title="Apri percorso in bici su Google Maps verso Mead Informatica">🚴 Maps ↗</a>
+                <a href="${links.gmapsBus}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[10px] font-bold text-[#0284c7] transition" title="Apri percorso in autobus su Google Maps verso Mead Informatica">🚌 Maps ↗</a>
+              </div>
             </div>
           </article>
         `;
@@ -2238,9 +2894,869 @@
     }
 
     // =========================================================================
-    // 11. AVVIO INIZIALE LISTA CARD
+    // 11. STRUMENTI OPZIONALI: TAB DRAWER, VERIFICA INDIRIZZO, STANZE, SERVIZI, GUIDA
+    // =========================================================================
+    function setDrawerTab(tabKey) {
+      activeDrawerTab = tabKey;
+      const tabs = ['quartieri', 'verifica', 'stanze', 'guida'];
+      const subtitles = {
+        quartieri: 'Clicca una card per centrarla senza coprirla',
+        verifica: 'Controlla zona e tempi verso Mead per qualsiasi via',
+        stanze: 'Salva e confronta gli annunci reali (tutto opzionale)',
+        guida: 'Simula il budget mensile e spunta la checklist visite'
+      };
+      const headings = {
+        quartieri: `Quartieri Reggio Emilia (${getFilteredZones().length})`,
+        verifica: 'Verifica un indirizzo',
+        stanze: `Le mie stanze (${savedRooms.length})`,
+        guida: 'Budget & Checklist visite'
+      };
+
+      document.getElementById('drawerHeading').textContent = headings[tabKey] || headings.quartieri;
+      document.getElementById('drawerSubtitle').textContent = subtitles[tabKey] || '';
+      document.getElementById('quartieriControls').classList.toggle('hidden', tabKey !== 'quartieri');
+
+      tabs.forEach((t) => {
+        const panel = document.getElementById(`tabPanel-${t}`);
+        if (panel) panel.classList.toggle('hidden', t !== tabKey);
+      });
+
+      document.querySelectorAll('.drawer-tab-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-tab') === tabKey;
+        btn.className = active
+          ? 'drawer-tab-btn px-1.5 py-1.5 rounded-lg text-[10.5px] font-extrabold bg-white text-[#14534a] shadow-xs transition cursor-pointer text-center'
+          : 'drawer-tab-btn px-1.5 py-1.5 rounded-lg text-[10.5px] font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer text-center';
+      });
+    }
+
+    // --- 11A. MODALITÀ SELEZIONE PUNTO SU MAPPA (OPZIONALE) ---
+    function startMapPickMode(mode) {
+      mapPickMode = mode;
+      document.body.classList.add('map-pick-mode');
+      const banner = document.getElementById('mapPickBanner');
+      const text = document.getElementById('mapPickBannerText');
+      text.textContent =
+        mode === 'room'
+          ? '📍 Clicca sulla mappa dove si trova la stanza'
+          : '📍 Clicca un punto qualsiasi sulla mappa per verificarlo';
+      banner.classList.remove('hidden');
+
+      if (window.innerWidth < 768 && isDrawerOpen) {
+        toggleDrawer(false);
+      }
+      showToast('Clicca un punto sulla mappa (oppure premi Annulla)');
+    }
+
+    function cancelMapPickMode() {
+      mapPickMode = null;
+      document.body.classList.remove('map-pick-mode');
+      document.getElementById('mapPickBanner').classList.add('hidden');
+    }
+
+    function handleMapPickClick(lat, lng) {
+      const mode = mapPickMode;
+      cancelMapPickMode();
+
+      if (mode === 'verify') {
+        if (!isDrawerOpen) toggleDrawer(true);
+        setDrawerTab('verifica');
+        evaluatePointOnMap(lat, lng, `Punto sulla mappa (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+      } else if (mode === 'room') {
+        if (!isDrawerOpen) toggleDrawer(true);
+        setDrawerTab('stanze');
+        toggleRoomForm(true);
+        document.getElementById('roomLatInput').value = lat.toFixed(6);
+        document.getElementById('roomLngInput').value = lng.toFixed(6);
+        const match = findZoneForLatLng(lat, lng);
+        const zoneNote = match.exact ? `Zona rilevata: ${match.zone.pillTitle}` : `Vicino a ${match.zone.pillTitle}`;
+        document.getElementById('roomCoordsStatus').textContent = `✓ Posizione impostata sulla mappa (${zoneNote})`;
+        document.getElementById('roomCoordsStatus').className = 'text-[10px] font-bold text-emerald-700 mt-0.5';
+        showToast('Posizione stanza impostata sulla mappa');
+      }
+    }
+
+    // --- 11B. STRUMENTO OPZIONALE #1: VERIFICA INDIRIZZO ANNUNCIO ---
+    async function geocodeReggioAddress(rawQuery) {
+      const cleaned = rawQuery.trim();
+      if (!cleaned) return null;
+      const queryWithCity = /reggio/i.test(cleaned) ? cleaned : `${cleaned}, Reggio Emilia, Italia`;
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=3&countrycodes=it&viewbox=10.55,44.76,10.76,44.63&bounded=1&q=${encodeURIComponent(queryWithCity)}`;
+
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error('Geocoding non disponibile');
+      const data = await res.json();
+      if (!Array.isArray(data) || data.length === 0) return null;
+      return {
+        lat: parseFloat(data[0].lat),
+        lng: parseFloat(data[0].lon),
+        label: data[0].display_name.split(',').slice(0, 2).join(', ')
+      };
+    }
+
+    function quickVerifyAddress(addr) {
+      document.getElementById('verifyAddressInput').value = addr;
+      verifyAddressFromInput();
+    }
+
+    async function verifyAddressFromInput() {
+      const input = document.getElementById('verifyAddressInput');
+      const btn = document.getElementById('verifyAddressBtn');
+      const raw = input.value.trim();
+      if (!raw) {
+        showToast('Inserisci una via o clicca un punto sulla mappa');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = '...';
+      try {
+        const geo = await geocodeReggioAddress(raw);
+        if (!geo) {
+          document.getElementById('verifyResultBox').innerHTML = `
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-950">
+              <div class="font-extrabold mb-1">Indirizzo non trovato a Reggio Emilia</div>
+              <p class="text-[11px] leading-relaxed">Prova a scrivere solo il nome della via (es. <em>Via Mozart 12</em>) oppure usa il pulsante <strong>📍 Clicca sulla mappa</strong>.</p>
+            </div>
+          `;
+          return;
+        }
+        evaluatePointOnMap(geo.lat, geo.lng, geo.label);
+      } catch (err) {
+        document.getElementById('verifyResultBox').innerHTML = `
+          <div class="bg-rose-50 border border-rose-200 rounded-2xl p-3.5 text-xs text-rose-900">
+            <div class="font-extrabold mb-1">Servizio ricerca vie temporaneamente non raggiungibile</div>
+            <p class="text-[11px]">Puoi comunque verificare qualsiasi punto usando <strong>📍 Clicca sulla mappa</strong> (funziona anche senza ricerca testo).</p>
+          </div>
+        `;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Cerca';
+      }
+    }
+
+    function evaluatePointOnMap(lat, lng, label) {
+      const match = findZoneForLatLng(lat, lng);
+      const commute = estimateCommuteToMead(lat, lng, match);
+      lastVerifiedResult = { lat, lng, label, match, commute };
+
+      if (verifiedMarker) verifiedMarker.remove();
+      const el = document.createElement('div');
+      el.className = 'verified-pin-wrap';
+      el.innerHTML = `
+        <div class="verified-pin-head">📍</div>
+        <div class="verified-pin-tag">${escapeHtml(label)}</div>
+      `;
+      verifiedMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([lng, lat])
+        .addTo(map);
+      verifiedMarker.getElement().style.zIndex = '45';
+
+      if (isMapReady && map.getSource('verify-line-src')) {
+        map.getSource('verify-line-src').setData({
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [lng, lat],
+              toLngLat(MEAD_HQ.coords)
+            ]
+          }
+        });
+      }
+
+      map.flyTo({
+        center: [lng, lat],
+        zoom: Math.max(map.getZoom(), 14.6),
+        padding: getDynamicPadding(),
+        duration: 650
+      });
+
+      const z = match.zone;
+      const style = TIER_STYLES[z.tier];
+      const gmapsBike = `https://www.google.com/maps/dir/?api=1&origin=${lat.toFixed(5)},${lng.toFixed(5)}&destination=${MEAD_HQ.coords[0]},${MEAD_HQ.coords[1]}&travelmode=bicycling`;
+      const gmapsBus = `https://www.google.com/maps/dir/?api=1&origin=${lat.toFixed(5)},${lng.toFixed(5)}&destination=${MEAD_HQ.coords[0]},${MEAD_HQ.coords[1]}&travelmode=transit`;
+
+      let verdictHtml = '';
+      if (match.exact) {
+        verdictHtml = `
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${style.badgeBg}">
+              <span class="w-2 h-2 rounded-full" style="background-color:${style.dot}"></span>
+              ${z.badge}
+            </span>
+            <span class="text-[11px] font-extrabold text-slate-700">${z.priceRange}</span>
+          </div>
+          <div class="text-xs font-extrabold text-slate-900 mb-1">Ricade in: ${z.name}</div>
+          <p class="text-[11px] text-slate-600 leading-relaxed mb-2">${z.tip}</p>
+        `;
+      } else {
+        const distNote =
+          commute.roadKm <= 2.5
+            ? 'Zona esterna ai 7 poligoni principali, ma molto vicina a Mead Informatica.'
+            : commute.roadKm <= 4.5
+            ? 'Zona esterna ai 7 poligoni principali: verifica bene il percorso bici/bus su Google Maps.'
+            : 'Piuttosto distante da Mead Informatica: valuta se hai l’auto o preferisci zone più a est.';
+        verdictHtml = `
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border bg-slate-100 text-slate-700 border-slate-300 mb-1.5">
+            Fuori dai 7 quartieri tracciati
+          </div>
+          <div class="text-xs font-extrabold text-slate-900 mb-1">Quartiere più vicino: ${z.name} (~${match.distanceToCenterKm.toFixed(1)} km)</div>
+          <p class="text-[11px] text-slate-600 leading-relaxed mb-2">${distNote}</p>
+        `;
+      }
+
+      document.getElementById('verifyResultBox').innerHTML = `
+        <div class="bg-white border-2 border-violet-300 rounded-2xl p-3 shadow-sm space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-[10px] font-extrabold uppercase tracking-wider text-violet-700">Indirizzo verificato</div>
+              <div class="text-xs font-extrabold text-slate-900 leading-snug">${escapeHtml(label)}</div>
+            </div>
+            <button type="button" onclick="clearVerifiedAddress()" class="text-xs font-bold text-slate-400 hover:text-slate-700 px-1 cursor-pointer" title="Rimuovi spillo">✕</button>
+          </div>
+
+          <div class="border-t border-slate-100 pt-2">
+            ${verdictHtml}
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1">
+            <div class="text-[10.5px] font-extrabold text-slate-800">Distanza da Mead Informatica: ~${commute.roadKm.toFixed(1)} km</div>
+            <div class="flex flex-wrap gap-1.5 pt-0.5">
+              <span class="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10.5px] font-bold text-emerald-800">🚴 ~${commute.bikeMin} min bici</span>
+              <span class="px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-[10.5px] font-bold text-[#0284c7]">🚌 ${escapeHtml(commute.busText)}</span>
+              <span class="px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[10.5px] font-bold text-slate-700">🚶 ~${commute.walkMin} min a piedi</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            <a href="${gmapsBike}" target="_blank" rel="noopener noreferrer" class="text-center py-1.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition">🚴 Maps Bici ↗</a>
+            <a href="${gmapsBus}" target="_blank" rel="noopener noreferrer" class="text-center py-1.5 px-2 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-[11px] font-bold transition">🚌 Maps Bus ↗</a>
+          </div>
+          <button type="button" onclick="prefillRoomFromVerified()" class="w-full py-1.5 px-3 rounded-xl bg-[#14534a] hover:bg-[#0f3f38] text-white text-[11px] font-extrabold cursor-pointer transition">
+            📌 Salva questo indirizzo tra le mie stanze
+          </button>
+        </div>
+      `;
+    }
+
+    function clearVerifiedAddress() {
+      lastVerifiedResult = null;
+      if (verifiedMarker) {
+        verifiedMarker.remove();
+        verifiedMarker = null;
+      }
+      if (isMapReady && map.getSource('verify-line-src')) {
+        map.getSource('verify-line-src').setData({ type: 'FeatureCollection', features: [] });
+      }
+      document.getElementById('verifyResultBox').innerHTML = `
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-center">
+          <p class="text-xs font-bold text-slate-700 mb-1">Spillo rimosso</p>
+          <p class="text-[11px] text-slate-500">Cerca un’altra via oppure clicca un punto sulla mappa quando vuoi.</p>
+        </div>
+      `;
+    }
+
+    function prefillRoomFromVerified() {
+      if (!lastVerifiedResult) return;
+      setDrawerTab('stanze');
+      toggleRoomForm(true);
+      document.getElementById('roomEditId').value = '';
+      document.getElementById('roomFormTitle').textContent = 'Salva indirizzo verificato';
+      document.getElementById('roomTitleInput').value = lastVerifiedResult.label;
+      document.getElementById('roomLatInput').value = lastVerifiedResult.lat.toFixed(6);
+      document.getElementById('roomLngInput').value = lastVerifiedResult.lng.toFixed(6);
+      document.getElementById('roomCoordsStatus').textContent = '✓ Posizione collegata dallo spillo verificato';
+      document.getElementById('roomCoordsStatus').className = 'text-[10px] font-bold text-emerald-700 mt-0.5';
+      document.getElementById('roomRentInput').focus();
+    }
+
+    // --- 11C. STRUMENTO OPZIONALE #2: SALVA & CONFRONTA STANZE + CONDIVISIONE LINK ---
+    const ROOMS_STORAGE_KEY = 'mappa_reggio_saved_rooms_v1';
+
+    function loadSavedRooms() {
+      try {
+        const raw = localStorage.getItem(ROOMS_STORAGE_KEY);
+        savedRooms = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(savedRooms)) savedRooms = [];
+      } catch (e) {
+        savedRooms = [];
+      }
+      checkSharedRoomsFromUrl();
+      updateSavedRoomsBadge();
+      renderSavedRooms();
+    }
+
+    function persistSavedRooms() {
+      try {
+        localStorage.setItem(ROOMS_STORAGE_KEY, JSON.stringify(savedRooms));
+      } catch (e) {
+        // ignore storage quota errors
+      }
+      updateSavedRoomsBadge();
+      renderSavedRooms();
+      refreshSavedRoomMarkers();
+    }
+
+    function updateSavedRoomsBadge() {
+      const badge = document.getElementById('savedRoomsTabBadge');
+      if (!badge) return;
+      if (savedRooms.length > 0) {
+        badge.textContent = savedRooms.length;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+      if (activeDrawerTab === 'stanze') {
+        document.getElementById('drawerHeading').textContent = `Le mie stanze (${savedRooms.length})`;
+      }
+    }
+
+    function toggleRoomForm(forceOpen) {
+      const form = document.getElementById('savedRoomForm');
+      const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : form.classList.contains('hidden');
+      form.classList.toggle('hidden', !shouldOpen);
+      if (!shouldOpen) {
+        form.reset();
+        document.getElementById('roomEditId').value = '';
+        document.getElementById('roomLatInput').value = '';
+        document.getElementById('roomLngInput').value = '';
+        document.getElementById('roomFormTitle').textContent = 'Nuova stanza da valutare';
+        document.getElementById('roomCoordsStatus').textContent = 'Posizione su mappa opzionale (usa 🔎 o 📍 se vuoi lo spillo)';
+        document.getElementById('roomCoordsStatus').className = 'text-[10px] text-slate-500 mt-0.5';
+      }
+    }
+
+    async function geocodeRoomFormAddress() {
+      const title = document.getElementById('roomTitleInput').value.trim();
+      const status = document.getElementById('roomCoordsStatus');
+      if (!title) {
+        showToast('Scrivi prima la via della stanza');
+        return;
+      }
+      status.textContent = 'Cerco indirizzo a Reggio Emilia...';
+      try {
+        const geo = await geocodeReggioAddress(title);
+        if (!geo) {
+          status.textContent = 'Indirizzo non trovato: puoi usare 📍 per cliccare sulla mappa';
+          status.className = 'text-[10px] font-bold text-amber-700 mt-0.5';
+          return;
+        }
+        document.getElementById('roomLatInput').value = geo.lat.toFixed(6);
+        document.getElementById('roomLngInput').value = geo.lng.toFixed(6);
+        const match = findZoneForLatLng(geo.lat, geo.lng);
+        status.textContent = `✓ Trovata: ${geo.label} (${match.exact ? match.zone.pillTitle : 'zona vicina a ' + match.zone.pillTitle})`;
+        status.className = 'text-[10px] font-bold text-emerald-700 mt-0.5';
+      } catch (err) {
+        status.textContent = 'Ricerca non raggiungibile: usa 📍 per cliccare sulla mappa';
+        status.className = 'text-[10px] font-bold text-amber-700 mt-0.5';
+      }
+    }
+
+    function saveRoomFromForm() {
+      const editId = document.getElementById('roomEditId').value;
+      const title = document.getElementById('roomTitleInput').value.trim();
+      const rent = parseInt(document.getElementById('roomRentInput').value, 10) || 0;
+      const expenses = parseInt(document.getElementById('roomExpensesInput').value, 10) || 0;
+      const status = document.getElementById('roomStatusInput').value || 'todo';
+      const url = document.getElementById('roomUrlInput').value.trim();
+      const notes = document.getElementById('roomNotesInput').value.trim();
+      const latRaw = document.getElementById('roomLatInput').value;
+      const lngRaw = document.getElementById('roomLngInput').value;
+      const lat = latRaw ? parseFloat(latRaw) : null;
+      const lng = lngRaw ? parseFloat(lngRaw) : null;
+
+      if (!title || rent <= 0) return;
+
+      const roomObj = {
+        id: editId || 'r_' + Date.now(),
+        title,
+        rent,
+        expenses,
+        status,
+        url,
+        notes,
+        lat: Number.isFinite(lat) ? lat : null,
+        lng: Number.isFinite(lng) ? lng : null
+      };
+
+      if (editId) {
+        const idx = savedRooms.findIndex((r) => r.id === editId);
+        if (idx >= 0) savedRooms[idx] = roomObj;
+      } else {
+        savedRooms.unshift(roomObj);
+      }
+
+      persistSavedRooms();
+      toggleRoomForm(false);
+      showToast(`Stanza "${title}" salvata!`);
+
+      if (roomObj.lat && roomObj.lng) {
+        map.flyTo({
+          center: [roomObj.lng, roomObj.lat],
+          zoom: Math.max(map.getZoom(), 14.5),
+          padding: getDynamicPadding(),
+          duration: 600
+        });
+      }
+    }
+
+    function editSavedRoom(roomId) {
+      const r = savedRooms.find((item) => item.id === roomId);
+      if (!r) return;
+      toggleRoomForm(true);
+      document.getElementById('roomFormTitle').textContent = 'Modifica stanza';
+      document.getElementById('roomEditId').value = r.id;
+      document.getElementById('roomTitleInput').value = r.title;
+      document.getElementById('roomRentInput').value = r.rent;
+      document.getElementById('roomExpensesInput').value = r.expenses || '';
+      document.getElementById('roomStatusInput').value = r.status || 'todo';
+      document.getElementById('roomUrlInput').value = r.url || '';
+      document.getElementById('roomNotesInput').value = r.notes || '';
+      document.getElementById('roomLatInput').value = r.lat != null ? r.lat : '';
+      document.getElementById('roomLngInput').value = r.lng != null ? r.lng : '';
+      document.getElementById('roomCoordsStatus').textContent =
+        r.lat != null ? '✓ Posizione salvata sulla mappa' : 'Posizione su mappa opzionale (usa 🔎 o 📍)';
+    }
+
+    function deleteSavedRoom(roomId) {
+      savedRooms = savedRooms.filter((r) => r.id !== roomId);
+      persistSavedRooms();
+      showToast('Stanza rimossa');
+    }
+
+    function focusSavedRoom(roomId) {
+      const r = savedRooms.find((item) => item.id === roomId);
+      if (!r || r.lat == null || r.lng == null) return;
+      map.flyTo({
+        center: [r.lng, r.lat],
+        zoom: Math.max(map.getZoom(), 15),
+        padding: getDynamicPadding(),
+        duration: 600
+      });
+    }
+
+    function toggleSavedRoomPinsVisibility() {
+      showSavedRoomPins = document.getElementById('showSavedRoomPinsCheckbox').checked;
+      refreshSavedRoomMarkers();
+    }
+
+    function refreshSavedRoomMarkers() {
+      savedRoomMarkers.forEach((m) => m.remove());
+      savedRoomMarkers = [];
+      if (!isMapReady || !showSavedRoomPins) return;
+
+      savedRooms.forEach((r) => {
+        if (r.lat == null || r.lng == null) return;
+        const total = (r.rent || 0) + (r.expenses || 0);
+        const icon = r.status === 'favorite' ? '⭐' : '🏠';
+        const el = document.createElement('div');
+        el.className = `saved-room-marker ${r.status === 'favorite' ? 'is-favorite' : r.status === 'discarded' ? 'is-discarded' : ''}`;
+        el.innerHTML = `<span>${icon}</span><span>€${total}</span>`;
+        el.title = `${r.title} — €${total}/mese`;
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!isDrawerOpen) toggleDrawer(true);
+          setDrawerTab('stanze');
+          focusSavedRoom(r.id);
+        });
+
+        const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([r.lng, r.lat])
+          .addTo(map);
+        marker.getElement().style.zIndex = '38';
+        savedRoomMarkers.push(marker);
+      });
+    }
+
+    function renderSavedRooms() {
+      const container = document.getElementById('savedRoomsList');
+      if (!container) return;
+
+      if (savedRooms.length === 0) {
+        container.innerHTML = `
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-center space-y-2">
+            <p class="text-xs font-extrabold text-slate-800">Nessuna stanza salvata (opzionale)</p>
+            <p class="text-[11px] text-slate-500 leading-relaxed">
+              Quando trovi annunci interessanti su Immobiliare.it o Idealista, puoi aggiungerli qui per vederli come spilli prezzo sulla mappa e condividerli su WhatsApp con i tuoi genitori.
+            </p>
+            <button type="button" onclick="toggleRoomForm(true)" class="px-3.5 py-1.5 rounded-xl bg-[#14534a] hover:bg-[#0f3f38] text-white text-xs font-bold cursor-pointer">
+              ＋ Aggiungi la prima stanza
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      const statusLabels = {
+        favorite: { text: '⭐ Preferita', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+        visit: { text: '📅 Visita fissata', cls: 'bg-sky-50 text-sky-800 border-sky-200' },
+        todo: { text: '📞 Da chiamare', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
+        discarded: { text: 'Scartata', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
+      };
+
+      const sorted = [...savedRooms].sort((a, b) => {
+        if (a.status === 'favorite' && b.status !== 'favorite') return -1;
+        if (b.status === 'favorite' && a.status !== 'favorite') return 1;
+        if (a.status === 'discarded' && b.status !== 'discarded') return 1;
+        if (b.status === 'discarded' && a.status !== 'discarded') return -1;
+        return (a.rent + (a.expenses || 0)) - (b.rent + (b.expenses || 0));
+      });
+
+      container.innerHTML = sorted.map((r) => {
+        const total = (r.rent || 0) + (r.expenses || 0);
+        const st = statusLabels[r.status] || statusLabels.todo;
+        let locBlock = '';
+        let mapsLink = '';
+
+        if (r.lat != null && r.lng != null) {
+          const match = findZoneForLatLng(r.lat, r.lng);
+          const comm = estimateCommuteToMead(r.lat, r.lng, match);
+          locBlock = `
+            <div class="flex flex-wrap gap-1 mt-1.5">
+              <span class="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800">🚴 ~${comm.bikeMin} min</span>
+              <span class="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-[10px] font-bold text-[#0284c7]">🚌 ${escapeHtml(comm.busText)}</span>
+              <span class="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-600">${match.exact ? escapeHtml(match.zone.pillTitle) : '~' + comm.roadKm.toFixed(1) + ' km da Mead'}</span>
+            </div>
+          `;
+          mapsLink = `https://www.google.com/maps/dir/?api=1&origin=${r.lat.toFixed(5)},${r.lng.toFixed(5)}&destination=${MEAD_HQ.coords[0]},${MEAD_HQ.coords[1]}&travelmode=transit`;
+        }
+
+        const safeUrl = r.url && /^https?:\/\//i.test(r.url) ? r.url : '';
+        return `
+          <div class="bg-white border border-slate-200 rounded-2xl p-3 shadow-xs ${r.status === 'discarded' ? 'opacity-65' : ''}">
+            <div class="flex items-start justify-between gap-2">
+              <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.cls}">${st.text}</span>
+              <div class="text-right">
+                <div class="text-xs font-extrabold text-[#14534a]">€${total}/mese</div>
+                ${r.expenses ? `<div class="text-[9.5px] text-slate-500">€${r.rent} + €${r.expenses} spese</div>` : ''}
+              </div>
+            </div>
+            <div class="text-xs font-extrabold text-slate-900 mt-1">${escapeHtml(r.title)}</div>
+            ${r.notes ? `<p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(r.notes)}</p>` : ''}
+            ${locBlock}
+            <div class="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-100">
+              ${r.lat != null ? `<button type="button" onclick="focusSavedRoom('${r.id}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-800 cursor-pointer">📍 Centra</button>` : ''}
+              ${safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10px] font-bold text-emerald-800">Annuncio ↗</a>` : ''}
+              ${mapsLink ? `<a href="${mapsLink}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[10px] font-bold text-[#0284c7]">🚌 Maps ↗</a>` : ''}
+              <button type="button" onclick="editSavedRoom('${r.id}')" class="ml-auto px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-600 cursor-pointer">Modifica</button>
+              <button type="button" onclick="deleteSavedRoom('${r.id}')" class="px-2 py-1 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 text-[10px] font-bold text-rose-600 cursor-pointer">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function encodeRoomsBase64(rooms) {
+      const compact = rooms.map((r) => ({
+        t: r.title,
+        r: r.rent,
+        e: r.expenses || 0,
+        s: r.status || 'todo',
+        u: r.url || '',
+        n: r.notes || '',
+        la: r.lat,
+        ln: r.lng
+      }));
+      const json = JSON.stringify(compact);
+      const bytes = new TextEncoder().encode(json);
+      let bin = '';
+      bytes.forEach((b) => (bin += String.fromCharCode(b)));
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function decodeRoomsBase64(encoded) {
+      const norm = encoded.replace(/-/g, '+').replace(/_/g, '/');
+      const bin = atob(norm);
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      const arr = JSON.parse(new TextDecoder().decode(bytes));
+      if (!Array.isArray(arr)) return [];
+      return arr.map((x, idx) => ({
+        id: 'shared_' + idx + '_' + Date.now(),
+        title: String(x.t || 'Stanza'),
+        rent: Number(x.r) || 0,
+        expenses: Number(x.e) || 0,
+        status: x.s || 'todo',
+        url: x.u || '',
+        notes: x.n || '',
+        lat: typeof x.la === 'number' ? x.la : null,
+        lng: typeof x.ln === 'number' ? x.ln : null
+      }));
+    }
+
+    function shareSavedRoomsLink() {
+      if (savedRooms.length === 0) {
+        showToast('Aggiungi prima almeno una stanza da condividere');
+        return;
+      }
+      try {
+        const payload = encodeRoomsBase64(savedRooms);
+        const shareUrl = `${window.location.origin}${window.location.pathname}#stanze=${payload}`;
+        copyText(shareUrl, 'link stanze condiviso');
+      } catch (err) {
+        showToast('Impossibile creare il link di condivisione');
+      }
+    }
+
+    function checkSharedRoomsFromUrl() {
+      const hash = window.location.hash || '';
+      if (!hash.startsWith('#stanze=')) return;
+      try {
+        const decoded = decodeRoomsBase64(hash.slice('#stanze='.length));
+        if (decoded.length > 0) {
+          sharedRoomsPending = decoded;
+          if (savedRooms.length === 0) {
+            savedRooms = decoded;
+          }
+          const banner = document.getElementById('sharedRoomsBanner');
+          document.getElementById('sharedRoomsBannerText').textContent = `Hai aperto ${decoded.length} stanze condivise via link`;
+          banner.classList.remove('hidden');
+          showToast(`Caricate ${decoded.length} stanze dal link condiviso`);
+        }
+      } catch (err) {
+        // Ignora hash malformati
+      }
+    }
+
+    function importSharedRoomsToLocal() {
+      if (!sharedRoomsPending) return;
+      const existingTitles = new Set(savedRooms.map((r) => r.title.toLowerCase()));
+      sharedRoomsPending.forEach((sr) => {
+        if (!existingTitles.has(sr.title.toLowerCase())) {
+          savedRooms.push(sr);
+        }
+      });
+      sharedRoomsPending = null;
+      document.getElementById('sharedRoomsBanner').classList.add('hidden');
+      persistSavedRooms();
+      showToast('Stanze condivise salvate su questo dispositivo!');
+    }
+
+    function dismissSharedBanner() {
+      document.getElementById('sharedRoomsBanner').classList.add('hidden');
+    }
+
+    // --- 11D. STRUMENTO OPZIONALE #4: LAYER SERVIZI (SUPERMERCATI, FERMATE SETA, ZTL) ---
+    function toggleServicesLayer() {
+      isServicesVisible = !isServicesVisible;
+      const btn = document.getElementById('toggleServicesBtn');
+      const btnText = document.getElementById('servicesBtnText');
+      const subBar = document.getElementById('servicesSubBar');
+
+      if (isServicesVisible) {
+        btnText.textContent = 'Servizi & ZTL: ON';
+        btn.className = 'hud-interactive inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-amber-50/95 hover:bg-amber-100 text-amber-900 text-xs font-extrabold shadow-lg border border-amber-300 active:scale-[0.98] transition cursor-pointer';
+        subBar.classList.remove('hidden');
+        ensureServiceMarkersInitialized();
+        refreshServicesVisibility();
+        if (!overpassSupermarketsLoaded) {
+          loadSupermarketsFromOverpass();
+        }
+      } else {
+        btnText.textContent = 'Servizi & ZTL: OFF';
+        btn.className = 'hud-interactive inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white/95 hover:bg-amber-50 text-slate-700 text-xs font-bold shadow-lg border border-slate-200/90 active:scale-[0.98] transition cursor-pointer';
+        subBar.classList.add('hidden');
+        refreshServicesVisibility();
+      }
+    }
+
+    function ensureServiceMarkersInitialized() {
+      if (serviceBusMarkers.length === 0) {
+        SETA_KEY_STOPS.forEach((stop) => {
+          const el = document.createElement('div');
+          el.className = 'poi-badge poi-badge-bus';
+          el.textContent = '🚌';
+          el.title = `${stop.name} (${stop.lines})`;
+
+          const popup = new maplibregl.Popup({ className: 'mead-info-popup', offset: 14, maxWidth: '250px' }).setHTML(`
+            <div class="text-xs">
+              <div class="text-[10px] font-extrabold uppercase text-[#0284c7]">Fermata ${escapeHtml(stop.lines)}</div>
+              <div class="font-extrabold text-slate-900 mt-0.5">${escapeHtml(stop.name)}</div>
+              <p class="text-[11px] text-slate-600 mt-0.5 mb-2">${escapeHtml(stop.note)}</p>
+              <a href="https://www.setaweb.it/re/orari-in-tempo-reale" target="_blank" rel="noopener noreferrer" class="inline-block px-2.5 py-1 rounded-lg bg-[#0284c7] text-white text-[10.5px] font-bold">Orari SETA in tempo reale ↗</a>
+            </div>
+          `);
+
+          const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+            .setLngLat(toLngLat(stop.coords))
+            .setPopup(popup)
+            .addTo(map);
+          marker.getElement().style.zIndex = '22';
+          serviceBusMarkers.push(marker);
+        });
+      }
+
+      if (serviceShopMarkers.length === 0) {
+        renderSupermarketMarkers(FALLBACK_SUPERMARKETS);
+      }
+    }
+
+    function renderSupermarketMarkers(list) {
+      serviceShopMarkers.forEach((m) => m.remove());
+      serviceShopMarkers = [];
+
+      list.forEach((shop) => {
+        const el = document.createElement('div');
+        el.className = 'poi-badge poi-badge-shop';
+        el.textContent = '🛒';
+        el.title = shop.name;
+
+        const popup = new maplibregl.Popup({ className: 'mead-info-popup', offset: 14, maxWidth: '230px' }).setHTML(`
+          <div class="text-xs">
+            <div class="text-[10px] font-extrabold uppercase text-orange-600">Supermercato</div>
+            <div class="font-extrabold text-slate-900 mt-0.5">${escapeHtml(shop.name)}</div>
+            ${shop.address ? `<div class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(shop.address)}</div>` : ''}
+          </div>
+        `);
+
+        const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat(toLngLat(shop.coords))
+          .setPopup(popup)
+          .addTo(map);
+        marker.getElement().style.zIndex = '20';
+        serviceShopMarkers.push(marker);
+      });
+
+      refreshServicesVisibility();
+    }
+
+    async function loadSupermarketsFromOverpass() {
+      overpassSupermarketsLoaded = true;
+      const query = '[out:json][timeout:12];(node["shop"="supermarket"](44.675,10.618,44.707,10.686);way["shop"="supermarket"](44.675,10.618,44.707,10.686););out center;';
+      try {
+        const res = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          body: 'data=' + encodeURIComponent(query),
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const items = (json.elements || [])
+          .map((el) => {
+            const lat = el.lat != null ? el.lat : el.center && el.center.lat;
+            const lon = el.lon != null ? el.lon : el.center && el.center.lon;
+            if (lat == null || lon == null) return null;
+            const tags = el.tags || {};
+            const name = tags.name || tags.brand || 'Supermercato';
+            const addr = [tags['addr:street'], tags['addr:housenumber']].filter(Boolean).join(' ');
+            return { name, address: addr, coords: [lat, lon] };
+          })
+          .filter(Boolean);
+        if (items.length >= 4) {
+          renderSupermarketMarkers(items);
+        }
+      } catch (err) {
+        // Mantiene silenziosamente i supermercati di fallback già visibili
+      }
+    }
+
+    function refreshServicesVisibility() {
+      const showShops = isServicesVisible && document.getElementById('svcShopsCheck').checked;
+      const showBus = isServicesVisible && document.getElementById('svcBusCheck').checked;
+      const showZtl = isServicesVisible && document.getElementById('svcZtlCheck').checked;
+
+      serviceShopMarkers.forEach((m) => (m.getElement().style.display = showShops ? '' : 'none'));
+      serviceBusMarkers.forEach((m) => (m.getElement().style.display = showBus ? '' : 'none'));
+
+      if (isMapReady && map.getLayer('ztl-fill')) {
+        const ztlVis = showZtl ? 'visible' : 'none';
+        map.setLayoutProperty('ztl-fill', 'visibility', ztlVis);
+        map.setLayoutProperty('ztl-outline', 'visibility', ztlVis);
+      }
+    }
+
+    // --- 11E. STRUMENTO OPZIONALE #5: SIMULATORE BUDGET & CHECKLIST VISITE ---
+    const CHECKLIST_STORAGE_KEY = 'mappa_reggio_checklist_v1';
+
+    function setBudgetTransport(cost) {
+      budgetTransportCost = cost;
+      document.querySelectorAll('.budget-trans-btn').forEach((btn) => {
+        const active = Number(btn.getAttribute('data-transport')) === cost;
+        btn.className = active
+          ? 'budget-trans-btn py-1 px-1.5 rounded-lg bg-[#0284c7] text-white text-[10.5px] font-extrabold cursor-pointer'
+          : 'budget-trans-btn py-1 px-1.5 rounded-lg bg-white border border-slate-200 text-[10.5px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer';
+      });
+      updateBudgetCalc();
+    }
+
+    function updateBudgetCalc() {
+      const rent = Number(document.getElementById('budgetRentRange').value) || 390;
+      const bills = Number(document.getElementById('budgetBillsRange').value) || 0;
+      const monthly = rent + bills + budgetTransportCost;
+      const yearly = monthly * 12;
+      const moveIn = rent * 3; // 1° mese + 2 mensilità caparra tipiche
+
+      document.getElementById('budgetRentVal').textContent = `€${rent}/mese`;
+      document.getElementById('budgetBillsVal').textContent = `€${bills}/mese`;
+      document.getElementById('budgetTransportVal').textContent = `€${budgetTransportCost}/mese`;
+      document.getElementById('budgetTotalMonthly').textContent = `€${monthly} / mese`;
+      document.getElementById('budgetTotalYearly').textContent = `€${yearly.toLocaleString('it-IT')}`;
+      document.getElementById('budgetMoveIn').textContent = `€${moveIn.toLocaleString('it-IT')}`;
+    }
+
+    function loadChecklist() {
+      try {
+        const raw = localStorage.getItem(CHECKLIST_STORAGE_KEY);
+        checklistState = raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        checklistState = {};
+      }
+      renderChecklist();
+    }
+
+    function toggleChecklistItem(id) {
+      checklistState[id] = !checklistState[id];
+      try {
+        localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(checklistState));
+      } catch (e) {
+        // ignore
+      }
+      renderChecklist();
+    }
+
+    function resetChecklist() {
+      checklistState = {};
+      try {
+        localStorage.removeItem(CHECKLIST_STORAGE_KEY);
+      } catch (e) {
+        // ignore
+      }
+      renderChecklist();
+      showToast('Checklist azzerata');
+    }
+
+    function renderChecklist() {
+      const container = document.getElementById('checklistContainer');
+      const progressEl = document.getElementById('checklistProgressText');
+      if (!container) return;
+
+      const doneCount = CHECKLIST_ITEMS.filter((item) => checklistState[item.id]).length;
+      if (progressEl) progressEl.textContent = `${doneCount}/${CHECKLIST_ITEMS.length}`;
+
+      let lastGroup = '';
+      container.innerHTML = CHECKLIST_ITEMS.map((item) => {
+        const checked = !!checklistState[item.id];
+        const groupHeader =
+          item.group !== lastGroup
+            ? `<div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 pt-1.5">${item.group}</div>`
+            : '';
+        lastGroup = item.group;
+        return `
+          ${groupHeader}
+          <label class="flex items-start gap-2 p-2 rounded-xl border transition cursor-pointer ${checked ? 'bg-emerald-50/70 border-emerald-200 text-slate-500 line-through' : 'bg-slate-50/70 hover:bg-slate-100 border-slate-200/80 text-slate-800'}">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleChecklistItem('${item.id}')" class="mt-0.5 accent-[#14534a] cursor-pointer shrink-0" />
+            <span class="text-[11px] font-medium leading-snug">${item.text}</span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 12. AVVIO INIZIALE
     // =========================================================================
     renderCards();
+    loadSavedRooms();
+    updateBudgetCalc();
+    loadChecklist();
   </script>
 </body>
 </html>
