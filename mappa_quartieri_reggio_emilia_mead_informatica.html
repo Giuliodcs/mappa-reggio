@@ -68,6 +68,10 @@
     #map .maplibregl-canvas {
       outline: none;
     }
+    /* Impedisce qualsiasi ritardo o effetto elastico sui marker durante drag/zoom */
+    .maplibregl-marker {
+      transition: none !important;
+    }
 
     /* Tutti i layer HUD sovrapposti lasciano passare drag e scroll alla mappa */
     .hud-passthrough {
@@ -2177,7 +2181,9 @@
         });
 
         const centroid = getPolygonCentroidLngLat(zone.coordinates);
-        const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+        const anchor = document.createElement('div');
+        anchor.appendChild(el);
+        const marker = new maplibregl.Marker({ element: anchor, anchor: 'center' })
           .setLngLat(centroid)
           .addTo(map);
 
@@ -3365,7 +3371,9 @@
           focusSavedRoom(r.id);
         });
 
-        const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+        const anchor = document.createElement('div');
+        anchor.appendChild(el);
+        const marker = new maplibregl.Marker({ element: anchor, anchor: 'center' })
           .setLngLat([r.lng, r.lat])
           .addTo(map);
         marker.getElement().style.zIndex = '38';
@@ -3581,7 +3589,9 @@
             </div>
           `);
 
-          const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+          const anchor = document.createElement('div');
+          anchor.appendChild(el);
+          const marker = new maplibregl.Marker({ element: anchor, anchor: 'center' })
             .setLngLat(toLngLat(stop.coords))
             .setPopup(popup)
             .addTo(map);
@@ -3613,7 +3623,9 @@
           </div>
         `);
 
-        const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+        const anchor = document.createElement('div');
+        anchor.appendChild(el);
+        const marker = new maplibregl.Marker({ element: anchor, anchor: 'center' })
           .setLngLat(toLngLat(shop.coords))
           .setPopup(popup)
           .addTo(map);
