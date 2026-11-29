@@ -279,6 +279,11 @@
       box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
     }
 
+    /* Popup MapLibre sempre sopra a tutti i marker personalizzati */
+    .maplibregl-popup {
+      z-index: 60 !important;
+    }
+
     /* Popup MapLibre (hover tooltip scuro + popup bianco sede Mead) */
     .zone-hover-popup .maplibregl-popup-content {
       background: #0f172a;
@@ -471,7 +476,7 @@
       </button>
 
       <!-- Pillola Titolo & Destinazione -->
-      <div class="hud-interactive hidden md:flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-lg">
+      <div class="hud-interactive hidden lg:flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-lg">
         <div class="w-7 h-7 rounded-xl bg-[#14534a]/10 text-[#14534a] flex items-center justify-center shrink-0">
           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
             <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
@@ -613,7 +618,7 @@
        ========================================================================= -->
   <aside
     id="neighborhoodDrawer"
-    class="hud-interactive fixed z-20 left-0 right-0 bottom-0 md:left-3 md:right-auto md:top-[68px] md:bottom-3 w-full md:w-[368px] max-w-full md:max-w-[368px] h-[58vh] md:h-auto bg-white border-t md:border border-slate-200 rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col transition-transform duration-300 ease-out translate-y-0 md:translate-x-0"
+    class="hud-interactive fixed z-[25] left-0 right-0 bottom-0 md:left-3 md:right-auto md:top-[68px] md:bottom-3 w-full md:w-[368px] max-w-full md:max-w-[368px] h-[58vh] md:h-auto bg-white border-t md:border border-slate-200 rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col transition-transform duration-300 ease-out translate-y-0 md:translate-x-0"
   >
     <!-- Maniglia superiore su Mobile + Intestazione + Tab opzionali -->
     <div class="p-3 pb-2 border-b border-slate-200/80 shrink-0">
@@ -792,7 +797,7 @@
         </form>
         <div class="flex flex-wrap items-center gap-1.5 mb-2">
           <span class="text-[10px] font-bold text-slate-500">Prova:</span>
-          <button type="button" onclick="quickVerifyAddress('Via Mozart 12, Reggio Emilia')" class="px-2 py-0.5 rounded-full bg-white hover:bg-violet-100 border border-violet-200 text-[10px] font-bold text-violet-800 cursor-pointer">Via Mozart 12</button>
+          <button type="button" onclick="quickVerifyAddress('Via Emilia all\'Ospizio 60, Reggio Emilia')" class="px-2 py-0.5 rounded-full bg-white hover:bg-violet-100 border border-violet-200 text-[10px] font-bold text-violet-800 cursor-pointer">Via Emilia Ospizio 60</button>
           <button type="button" onclick="quickVerifyAddress('Via Louis Pasteur 18, Reggio Emilia')" class="px-2 py-0.5 rounded-full bg-white hover:bg-violet-100 border border-violet-200 text-[10px] font-bold text-violet-800 cursor-pointer">Via Pasteur 18</button>
           <button type="button" onclick="quickVerifyAddress('Via Giuseppe Turri 30, Reggio Emilia')" class="px-2 py-0.5 rounded-full bg-white hover:bg-violet-100 border border-violet-200 text-[10px] font-bold text-violet-800 cursor-pointer">Via Turri 30</button>
         </div>
@@ -983,7 +988,7 @@
        ========================================================================= -->
   <div
     id="floatingPolygonCard"
-    class="hidden hud-interactive fixed bottom-24 left-3 right-3 md:bottom-16 md:left-3 md:right-auto md:w-[360px] z-25 bg-white/96 backdrop-blur-md border border-slate-200 rounded-2xl shadow-2xl p-3.5 transition-all"
+    class="hidden hud-interactive fixed bottom-24 left-3 right-3 md:bottom-16 md:left-3 md:right-auto md:w-[360px] z-[25] bg-white/96 backdrop-blur-md border border-slate-200 rounded-2xl shadow-2xl p-3.5 transition-all"
   >
     <!-- Popolato al click su un poligono quando il drawer è chiuso -->
   </div>
