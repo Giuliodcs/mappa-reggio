@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
   <title>Mappa Quartieri Reggio Emilia — Guida Stanze per Mead Informatica (San Maurizio)</title>
 
   <!-- Google Fonts: Inter -->
@@ -48,9 +48,11 @@
     html, body {
       width: 100vw;
       height: 100vh;
+      height: 100dvh;
       margin: 0;
       padding: 0;
       overflow: hidden;
+      overscroll-behavior: none;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       background-color: #f1f5f9;
       color: #0f172a;
@@ -63,7 +65,56 @@
       inset: 0;
       width: 100vw;
       height: 100vh;
+      height: 100dvh;
       z-index: 1;
+    }
+
+    /* Drawer / Bottom Sheet nativo (indipendente da classi dinamiche Tailwind CDN, fluido su iOS Safari) */
+    #neighborhoodDrawer {
+      transform: translate3d(0, 0, 0);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), height 0.24s ease;
+      will-change: transform;
+      overscroll-behavior: contain;
+    }
+    #neighborhoodDrawer.is-dragging {
+      transition: none !important;
+    }
+    #neighborhoodDrawer.drawer-closed {
+      pointer-events: none !important;
+      transform: translate3d(0, calc(100% + 28px), 0) !important;
+    }
+    @media (min-width: 768px) {
+      #neighborhoodDrawer.drawer-closed {
+        transform: translate3d(-410px, 0, 0) !important;
+      }
+    }
+    @media (max-width: 767px) {
+      #neighborhoodDrawer {
+        height: 58vh;
+        height: 58dvh;
+        max-height: calc(100dvh - 76px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      #neighborhoodDrawer.drawer-expanded {
+        height: 82vh;
+        height: 82dvh;
+      }
+      /* Evita zoom automatico indesiderato di iOS Safari sugli input */
+      #neighborhoodDrawer input[type="text"],
+      #neighborhoodDrawer input[type="number"],
+      #neighborhoodDrawer input[type="url"],
+      #neighborhoodDrawer select {
+        font-size: 16px !important;
+      }
+    }
+    .sheet-drag-zone {
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .sheet-scroll-area {
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
     }
     #map .maplibregl-canvas {
       outline: none;
@@ -500,11 +551,11 @@
       <button
         type="button"
         onclick="downloadStandaloneHTML()"
-        class="hud-interactive inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white/95 hover:bg-emerald-50 text-[#14534a] text-xs font-extrabold shadow-lg border border-slate-200/90 active:scale-[0.98] transition cursor-pointer"
+        class="hud-interactive inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-2xl bg-white/95 hover:bg-emerald-50 text-[#14534a] text-xs font-extrabold shadow-lg border border-slate-200/90 active:scale-[0.98] transition cursor-pointer"
         title="Salva questa mappa interattiva come file .html sul tuo dispositivo"
       >
         <span>💾</span>
-        <span>Scarica HTML</span>
+        <span class="hidden sm:inline">Scarica HTML</span>
       </button>
     </div>
   </header>
@@ -622,29 +673,36 @@
        ========================================================================= -->
   <aside
     id="neighborhoodDrawer"
-    class="hud-interactive fixed z-[25] left-0 right-0 bottom-0 md:left-3 md:right-auto md:top-[68px] md:bottom-3 w-full md:w-[368px] max-w-full md:max-w-[368px] h-[58vh] md:h-auto bg-white border-t md:border border-slate-200 rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col transition-transform duration-300 ease-out translate-y-0 md:translate-x-0"
+    class="hud-interactive fixed z-[25] left-0 right-0 bottom-0 md:left-3 md:right-auto md:top-[68px] md:bottom-3 w-full md:w-[368px] max-w-full md:max-w-[368px] md:h-auto bg-white border-t md:border border-slate-200 rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col"
   >
-    <!-- Maniglia superiore su Mobile + Intestazione + Tab opzionali -->
-    <div class="p-3 pb-2 border-b border-slate-200/80 shrink-0">
-      <div class="w-10 h-1 rounded-full bg-slate-300 mx-auto mb-2 md:hidden"></div>
+    <!-- Maniglia superiore trascinabile su Mobile + Intestazione + Tab opzionali -->
+    <div class="px-3 pt-1.5 pb-2 border-b border-slate-200/80 shrink-0">
+      <div id="drawerDragHandle" class="sheet-drag-zone pt-1 pb-2 md:pt-1.5 md:pb-0 cursor-grab md:cursor-default">
+        <div
+          id="mobileHandlePill"
+          class="w-12 h-1.5 rounded-full bg-slate-300 mx-auto mb-2.5 md:hidden"
+          title="Trascina verso il basso per abbassare la tendina"
+        ></div>
 
-      <div class="flex items-center justify-between gap-2 mb-2">
-        <div>
-          <h2 id="drawerHeading" class="text-sm font-extrabold text-slate-900">
-            Quartieri Reggio Emilia (7)
-          </h2>
-          <p id="drawerSubtitle" class="text-[11px] text-slate-500">
-            Clicca una card per centrarla senza coprirla
-          </p>
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <div>
+            <h2 id="drawerHeading" class="text-sm font-extrabold text-slate-900">
+              Quartieri Reggio Emilia (7)
+            </h2>
+            <p id="drawerSubtitle" class="text-[11px] text-slate-500">
+              Clicca una card per centrarla senza coprirla
+            </p>
+          </div>
+          <button
+            type="button"
+            onclick="toggleDrawer(false)"
+            class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 text-xs font-extrabold transition cursor-pointer shrink-0"
+            title="Abbassa o chiudi pannello per esplorare la mappa a schermo intero"
+          >
+            <span class="md:hidden">⌄ Abbassa</span>
+            <span class="hidden md:inline">✕ Chiudi</span>
+          </button>
         </div>
-        <button
-          type="button"
-          onclick="toggleDrawer()"
-          class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer shrink-0"
-          title="Chiudi pannello per esplorare la mappa a schermo intero"
-        >
-          ✕ Chiudi
-        </button>
       </div>
 
       <!-- Barra Tab Strumenti Opzionali (Quartieri attivo di default) -->
@@ -772,14 +830,14 @@
     </div>
 
     <!-- TAB 1: Lista scrollabile schede quartiere -->
-    <div id="tabPanel-quartieri" class="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
+    <div id="tabPanel-quartieri" class="sheet-scroll-area flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
       <div id="cardsContainer" class="space-y-3">
         <!-- Popolato dinamicamente via JavaScript -->
       </div>
     </div>
 
     <!-- TAB 2 (OPZIONALE): Verifica un indirizzo di un annuncio -->
-    <div id="tabPanel-verifica" class="hidden flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
+    <div id="tabPanel-verifica" class="sheet-scroll-area hidden flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
       <div class="bg-violet-50/80 border border-violet-200 rounded-2xl p-3">
         <p class="text-[11.5px] text-slate-700 leading-relaxed mb-2.5">
           <strong class="text-violet-900">Strumento opzionale:</strong> incolla la via di un annuncio trovato su Idealista, Immobiliare.it o Subito per vedere subito in quale zona cade e quanto dista da <strong>Mead Informatica</strong>.
@@ -823,7 +881,7 @@
     </div>
 
     <!-- TAB 3 (OPZIONALE): Salva & Confronta stanze trovate -->
-    <div id="tabPanel-stanze" class="hidden flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
+    <div id="tabPanel-stanze" class="sheet-scroll-area hidden flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
       <!-- Banner condiviso visibile solo se si apre un link #stanze=... -->
       <div id="sharedRoomsBanner" class="hidden bg-amber-50 border border-amber-300 rounded-2xl p-2.5 text-[11px] text-amber-950">
         <div class="font-extrabold mb-1" id="sharedRoomsBannerText">Hai aperto una lista di stanze condivisa</div>
@@ -920,7 +978,7 @@
     </div>
 
     <!-- TAB 4 (OPZIONALE): Calcolatore Budget Reale & Checklist Visite -->
-    <div id="tabPanel-guida" class="hidden flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
+    <div id="tabPanel-guida" class="sheet-scroll-area hidden flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
       <!-- Simulatore Budget Mensile -->
       <section class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
         <div class="flex items-center justify-between">
@@ -2454,23 +2512,85 @@
       const labelEl = document.getElementById('drawerToggleLabel');
       const toggleBtn = document.getElementById('drawerToggleBtn');
       const visibleCount = getFilteredZones().length;
+      const isMobile = window.innerWidth < 768;
 
       document.body.classList.toggle('drawer-open', isDrawerOpen);
+      drawer.style.transform = '';
+      drawer.classList.remove('is-dragging', 'drawer-expanded');
+      drawer.classList.toggle('drawer-closed', !isDrawerOpen);
 
       if (isDrawerOpen) {
-        drawer.classList.remove('translate-y-full', 'md:-translate-x-[400px]', 'pointer-events-none');
-        drawer.classList.add('translate-y-0', 'md:translate-x-0', 'hud-interactive');
         iconEl.textContent = '✕';
-        labelEl.textContent = 'Nascondi pannello';
+        labelEl.textContent = isMobile ? 'Nascondi' : 'Nascondi pannello';
         toggleBtn.setAttribute('aria-expanded', 'true');
         hideFloatingPolygonCard();
       } else {
-        drawer.classList.remove('translate-y-0', 'md:translate-x-0');
-        drawer.classList.add('translate-y-full', 'md:-translate-x-[400px]');
         iconEl.textContent = '☰';
         labelEl.textContent = `Quartieri (${visibleCount})`;
         toggleBtn.setAttribute('aria-expanded', 'false');
       }
+    }
+
+    function initMobileSheetDrag() {
+      const drawer = document.getElementById('neighborhoodDrawer');
+      const handle = document.getElementById('drawerDragHandle');
+      if (!drawer || !handle) return;
+
+      let startY = 0;
+      let startTime = 0;
+      let deltaY = 0;
+      let dragging = false;
+
+      handle.addEventListener('touchstart', (e) => {
+        if (window.innerWidth >= 768 || !isDrawerOpen) return;
+        if (e.target.closest('button, a, input, select')) return;
+        if (!e.touches || e.touches.length !== 1) return;
+
+        startY = e.touches[0].clientY;
+        startTime = Date.now();
+        deltaY = 0;
+        dragging = true;
+      }, { passive: true });
+
+      handle.addEventListener('touchmove', (e) => {
+        if (!dragging || !e.touches || e.touches.length !== 1) return;
+
+        deltaY = e.touches[0].clientY - startY;
+        if (e.cancelable) e.preventDefault();
+
+        drawer.classList.add('is-dragging');
+        if (deltaY > 0) {
+          drawer.style.transform = `translate3d(0, ${deltaY}px, 0)`;
+        } else {
+          const damped = Math.max(deltaY * 0.35, -60);
+          drawer.style.transform = `translate3d(0, ${damped}px, 0)`;
+        }
+      }, { passive: false });
+
+      function finishDrag(e) {
+        if (!dragging) return;
+        dragging = false;
+        drawer.classList.remove('is-dragging');
+        drawer.style.transform = '';
+
+        const elapsed = Math.max(1, Date.now() - startTime);
+        const velocity = deltaY / elapsed;
+
+        if (deltaY > 65 || (velocity > 0.4 && deltaY > 24)) {
+          if (drawer.classList.contains('drawer-expanded') && deltaY < 160) {
+            drawer.classList.remove('drawer-expanded');
+          } else {
+            toggleDrawer(false);
+          }
+        } else if (deltaY < -45) {
+          drawer.classList.add('drawer-expanded');
+        } else if (Math.abs(deltaY) < 8 && e && e.target && e.target.closest('#mobileHandlePill')) {
+          toggleDrawer(false);
+        }
+      }
+
+      handle.addEventListener('touchend', finishDrag, { passive: true });
+      handle.addEventListener('touchcancel', finishDrag, { passive: true });
     }
 
     function toggleLegend() {
@@ -2508,6 +2628,10 @@
       selectedZoneId = zoneId;
       refreshPolygons();
       renderCards();
+
+      if (window.innerWidth < 768) {
+        document.getElementById('neighborhoodDrawer').classList.remove('drawer-expanded');
+      }
 
       const zone = NEIGHBORHOODS.find((z) => z.id === zoneId);
       if (!zone) return;
@@ -2868,6 +2992,11 @@
         if (clonedToast) {
           clonedToast.classList.remove('opacity-100', 'translate-y-0');
           clonedToast.classList.add('opacity-0', '-translate-y-2');
+        }
+        const clonedDrawer = clonedDoc.querySelector('#neighborhoodDrawer');
+        if (clonedDrawer) {
+          clonedDrawer.style.transform = '';
+          clonedDrawer.classList.remove('is-dragging');
         }
 
         const htmlString = '<!DOCTYPE html>\n' + clonedDoc.outerHTML;
@@ -3774,6 +3903,10 @@
     loadSavedRooms();
     updateBudgetCalc();
     loadChecklist();
+    initMobileSheetDrag();
+    if (window.innerWidth < 768) {
+      document.getElementById('drawerToggleLabel').textContent = 'Nascondi';
+    }
   </script>
 </body>
 </html>
